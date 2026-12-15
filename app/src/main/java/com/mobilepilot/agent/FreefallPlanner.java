@@ -34,7 +34,7 @@ final class FreefallPlanner {
  if(!v.active()||text==null||text.trim().isEmpty())return;if(stopCommand(text))return;
  String q=norm(text);long now=SystemClock.elapsedRealtime();if(q.equals(lastUtterance)&&now-lastUtteranceAt<1800)return;lastUtterance=q;lastUtteranceAt=now;
  cancel();goal=UniversalActions.clean(text.trim(),500);taskEnd=now+90000;a.speechUntil=taskEnd;a.steps=0;turn=0;failures=0;unchanged=0;
- v.say("● "+UniversalActions.clean(goal,75));if(!instant(q)&&!direct.tryCommand(q))schedule(0);
+ v.say("● "+UniversalActions.clean(goal,75));if(instant(q)||direct.tryCommand(q))return;if(direct.likeRequest(q)){finish("Open the intended Instagram reel or post first");return;}if(q.matches("(tap|press|click)( (on )?(here|this|there))?")){finish("Say the name of the visible control");return;}schedule(0);
  }
  boolean instant(String q){
  if(q.matches("(start )?(scroll|scrolling)( up| down)?|scroll until i say stop")){dispatch("start_scroll",UniversalActions.obj("direction",q.endsWith("up")?"up":"down"));return true;}
