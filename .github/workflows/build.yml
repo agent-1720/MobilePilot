@@ -21,19 +21,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Bundle streaming speech engine and English model
-        run: |
-          mkdir -p app/libs app/src/main/assets/zip
-          curl --fail --location --retry 3 https://huggingface.co/csukuangfj2/sherpa-onnx-libs/resolve/edff41a555ddf013b1d1e1f28484dfbe8ae0f2d1/android/aar/sherpa-onnx-1.12.23.aar -o app/libs/sherpa-onnx.aar
-          model=sherpa-onnx-streaming-zipformer-en-2023-06-26
-          curl --fail --location --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${model}.tar.bz2" -o /tmp/zipformer.tar.bz2
-          tar -xjf /tmp/zipformer.tar.bz2 -C /tmp
-          cp /tmp/$model/encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx app/src/main/assets/zip/encoder.onnx
-          cp /tmp/$model/decoder-epoch-99-avg-1-chunk-16-left-128.onnx app/src/main/assets/zip/decoder.onnx
-          cp /tmp/$model/joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx app/src/main/assets/zip/joiner.onnx
-          cp /tmp/$model/tokens.txt app/src/main/assets/zip/tokens.txt
-          unzip -p app/libs/sherpa-onnx.aar classes.jar > /tmp/sherpa.jar
-          jar tf /tmp/sherpa.jar | grep 'OnlineRecognizer.class'
       - run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
