@@ -13,8 +13,11 @@ jobs:
           java-version: '17'
       - name: Install required Android SDK packages
         run: |
-          sdkmanager --list_installed
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_MANAGER=$(find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          test -n "$SDK_MANAGER"
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-35' 'build-tools;35.0.0'
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
