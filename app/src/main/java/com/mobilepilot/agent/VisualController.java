@@ -44,7 +44,7 @@ final class VisualController {
  void propose(int token,int window,Rect bounds,int x,int y,String label,boolean nav){
  // Require explicit approval for any AI-selected coordinate. Recheck app, window, and bounds.
  int px=bounds.left+Math.round(bounds.width()*x/1000f),py=bounds.top+Math.round(bounds.height()*y/1000f);
- voice.instagram.pending=()->{if(!current(token,window,bounds,nav)){voice.instagram.cancel();voice.setState("Screen changed. Repeat command.");return;}voice.instagram.cancel();voice.setState(voice.instagram.gesture(px,py)?"● Tap requested":"Tap unavailable");};
+ voice.instagram.pending=()->{if(!current(token,window,bounds,nav)){voice.instagram.cancel();voice.setState("Screen changed. Repeat command.");return;}voice.instagram.cancel();cancel();voice.setState(voice.instagram.gesture(px,py)?"● Tap requested":"Tap unavailable");};
  voice.showConfirm(true);voice.setState("Tap "+label+"? Confirm");voice.h.postDelayed(()->{if(token==generation){voice.instagram.cancel();cancel();voice.setState("Visual confirmation expired");}},10000);
  }
 }
