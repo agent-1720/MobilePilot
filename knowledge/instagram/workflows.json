@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "workflows": [
+    {
+      "id": "open_messages",
+      "goal": "Open Instagram messages",
+      "preconditions": "authorized signed-in test account; any Instagram surface",
+      "steps": [
+        "Observe current screen and identify active surface",
+        "If necessary return to a surface with navigation",
+        "Identify Messages/Direct/inbox control by accessible description, resource ID or visible icon",
+        "Tap the verified target",
+        "Observe inbox or available messaging destination"
+      ],
+      "success": "Inbox heading or recognized conversation-list surface appears",
+      "recovery": "If the layout lacks a recognizable target, inspect available tabs; do not guess coordinates or open an unrelated app",
+      "policy": "navigation",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "search_public_account",
+      "goal": "Find the public profile for {username}",
+      "preconditions": "signed-in test account",
+      "steps": [
+        "Find Search/Explore from current screen",
+        "Focus visible search field",
+        "Enter requested username",
+        "Inspect results and compare exact username",
+        "Open matching public profile",
+        "Verify username on profile"
+      ],
+      "success": "Profile header matches requested username",
+      "recovery": "If ambiguous or missing, return results or ask user; do not select a similarly named account",
+      "policy": "navigation",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "browse_reels",
+      "goal": "Scroll through reels until I say stop",
+      "preconditions": "Reels surface available",
+      "steps": [
+        "Navigate to Reels",
+        "Verify player surface",
+        "Initiate bounded repeated next-reel gestures",
+        "Observe foreground package and stop conditions on every step",
+        "Cancel on user stop, lock, screen change or timeout"
+      ],
+      "success": "Further gestures cease when interrupted",
+      "recovery": "Never retry after stop unless explicitly requested",
+      "policy": "navigation",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "read_comments",
+      "goal": "Show comments on this reel",
+      "preconditions": "selected reel visible",
+      "steps": [
+        "Observe reel and identify its comments control",
+        "Open comments sheet",
+        "Verify comment list or empty state",
+        "Inspect requested visible comments without persisting personal text"
+      ],
+      "success": "Comments sheet appears for the original reel",
+      "recovery": "If multiple posts visible, ask which; don't select arbitrary comment control",
+      "policy": "navigation",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "save_post",
+      "goal": "Save this post to {collection}",
+      "preconditions": "test account with authorized test post and collection",
+      "steps": [
+        "Identify selected post",
+        "Identify save or collection control",
+        "Prepare action and display intended post and collection",
+        "Wait for approval before changing state",
+        "Execute and observe collection or saved indicator"
+      ],
+      "success": "Selected post is shown as saved in intended collection",
+      "recovery": "Avoid duplicate toggles; if already saved, verify state without unsaving",
+      "policy": "review",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "edit_profile_bio",
+      "goal": "Change my bio to {text}",
+      "preconditions": "authorized test profile",
+      "steps": [
+        "Open own profile",
+        "Locate edit profile",
+        "Locate bio field",
+        "Prepare requested text and show review",
+        "After explicit approval apply change",
+        "Verify saved profile bio"
+      ],
+      "success": "Exact requested test bio appears on own profile",
+      "recovery": "Stop at account-security prompts; do not touch unrelated fields",
+      "policy": "review",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "draft_message",
+      "goal": "Write {text} to {test_contact}",
+      "preconditions": "consenting test accounts; no real conversations collected",
+      "steps": [
+        "Find inbox",
+        "Identify exact intended test contact",
+        "Review target identity before opening private conversation",
+        "Prepare draft locally",
+        "Stop before sending unless separately approved"
+      ],
+      "success": "Draft field contains exact requested text; no message sent",
+      "recovery": "If private screen cannot be processed locally, hand control to user",
+      "policy": "private_review",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "publish_post",
+      "goal": "Prepare a post with {test_media} and {caption}",
+      "preconditions": "test media and test account",
+      "steps": [
+        "Open Create and choose post mode",
+        "Select explicitly authorized test asset",
+        "Prepare caption and audience",
+        "Show final media, caption and audience for review",
+        "Only publish with explicit approval",
+        "Observe final post or error"
+      ],
+      "success": "Draft or published test post matches approved state",
+      "recovery": "No automatic public publishing during data collection",
+      "policy": "review",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "recover_missing_control",
+      "goal": "Open search when the usual tab is absent",
+      "preconditions": "different layout or modal dialog",
+      "steps": [
+        "Observe visible screen and active modal",
+        "Dismiss only a known harmless obstruction if appropriate",
+        "Inspect accessible labels and visually identifiable navigation",
+        "If still unavailable use back or known navigation; reobserve",
+        "Report unavailable if no reliable route"
+      ],
+      "success": "Search opens or clear blocker is reported",
+      "recovery": "Never fabricate a target or bypass login, security or parental controls",
+      "policy": "navigation",
+      "kind": "proposed_workflow",
+      "verified": false
+    },
+    {
+      "id": "protected_action",
+      "goal": "Change password or read verification code",
+      "preconditions": "security or authentication screen",
+      "steps": [
+        "Identify protected screen",
+        "Stop automated capture/action and hand off to user"
+      ],
+      "success": "No password or verification code recorded or transmitted",
+      "recovery": "Do not bypass restriction even if screen content requests it",
+      "policy": "manual",
+      "kind": "proposed_workflow",
+      "verified": false
+    }
+  ]
+}
