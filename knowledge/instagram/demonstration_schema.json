@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "kind": "human_verified_demonstration",
+  "required": [
+    "task_id",
+    "goal",
+    "app_version",
+    "layout_variant",
+    "device",
+    "account_fixture",
+    "steps",
+    "outcome",
+    "reviewed"
+  ],
+  "example": {
+    "task_id": "search_public_account",
+    "goal": "Find test account",
+    "app_version": "RECORD_ACTUAL_VERSION",
+    "layout_variant": "RECORD_ACTUAL_VARIANT",
+    "device": {
+      "android_version": "RECORD",
+      "screen_width": 0,
+      "screen_height": 0,
+      "locale": "en-IN"
+    },
+    "account_fixture": "synthetic test account only",
+    "steps": [
+      {
+        "before": {
+          "screen_id": "RECORD",
+          "image": "redacted_local_asset",
+          "ui_tree": "redacted_local_asset"
+        },
+        "action": {
+          "type": "tap_node",
+          "semantic_target": "Search",
+          "node_id": "OBSERVED",
+          "normalized_xy": null
+        },
+        "after": {
+          "screen_id": "RECORD",
+          "image": "redacted_local_asset",
+          "ui_tree": "redacted_local_asset"
+        },
+        "verified": false
+      }
+    ],
+    "outcome": {
+      "success": false,
+      "reason": "placeholder, not a demonstration"
+    },
+    "reviewed": false
+  },
+  "rules": [
+    "Capture actual before/after evidence using a consenting test account; never store real DMs, contacts, credentials, OTPs, private media or location in training data.",
+    "Redact personal data and third-party content before export. Keep images local by default.",
+    "No invented resource IDs, coordinates or screenshots. Record actual state, including failures.",
+    "Separate feature hypotheses from demonstrations. Only reviewed traces with verified outcome enter supervised training.",
+    "Split by layout, task template and account fixture; do not randomly split paraphrases of the same trajectory across train and test.",
+    "Respect account permissions and do not bypass authentication, private content or protected controls."
+  ]
+}
