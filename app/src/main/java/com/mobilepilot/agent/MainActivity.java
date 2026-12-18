@@ -1,32 +1,57 @@
 package com.mobilepilot.agent;
 import android.app.*;import android.os.*;import android.content.*;import android.content.pm.*;import android.provider.Settings;import android.widget.*;import android.view.*;import java.util.*;
 public class MainActivity extends Activity {
- TextView status,scopeText; EditText key; CheckBox liveMode; Spinner pace; EditText prefs; final Handler ui=new Handler(Looper.getMainLooper());
+ TextView status,scopeText; EditText key,routerKey; Spinner mode,pace; EditText prefs; final Handler ui=new Handler(Looper.getMainLooper());
  final ArrayList<String> packages=new ArrayList<>(),labels=new ArrayList<>();final LinkedHashSet<String> chosen=new LinkedHashSet<>();
  final Runnable ticker=new Runnable(){public void run(){refresh();ui.postDelayed(this,1000);}};
  void text(LinearLayout l,String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(0xff17243a);l.addView(t);}
  void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);}
  @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(32,72,32,32);l.setBackgroundColor(0xfff5f7fa);scroll.addView(l);setContentView(scroll);
- text(l,"MobilePilot",36);text(l,"3.0 · Voice and screen",18);text(l,"Choose which apps to share. Speak or type a task and watch the screen as it runs.",16);
+ text(l,"MobilePilot",36);text(l,"3.1 · Hands-free tasks",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
  status=new TextView(this);status.setTextSize(16);l.addView(status);
  key=new EditText(this);key.setHint("Gemini API key");key.setInputType(129);key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setTextColor(0xff142033);l.addView(key);
  loadApps();button(l,"Enable device control",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
  scopeText=new TextView(this);scopeText.setTextSize(15);l.addView(scopeText);button(l,"Choose apps for live control",()->choose());
- liveMode=new CheckBox(this);liveMode.setText("Live screen · stream selected windows to Gemini");liveMode.setChecked(true);l.addView(liveMode);
- text(l,"Turn off for on-demand screenshots and the previous voice recognizer.",14);
- text(l,"Action speed",16);pace=new Spinner(this);pace.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Deliberate","Balanced","Fast"}));pace.setSelection(1);l.addView(pace);
+ text(l,"Screen model",17);
+ mode=new Spinner(this);
+ mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
+    "Gemini 3.8 Live + Flash","Gemini 3.8 Flash · on demand","Qwen3-VL 8B · OpenRouter"}));
+ l.addView(mode);
+ routerKey=new EditText(this);routerKey.setHint("OpenRouter API key for Qwen");routerKey.setInputType(129);
+ routerKey.setSaveEnabled(false);routerKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+ routerKey.setVisibility(View.GONE);l.addView(routerKey);
+ TextView description=new TextView(this);description.setTextSize(14);description.setTextColor(0xff374961);l.addView(description);
+ mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+    public void onNothingSelected(AdapterView<?> parent){}
+    public void onItemSelected(AdapterView<?> parent,View item,int position,long id){
+        routerKey.setVisibility(position==2?View.VISIBLE:View.GONE);
+        description.setText(position==2?"Gemini transcribes your voice. OpenRouter and its Qwen provider receive task screens and text. Both keys are needed.":
+            position==1?"Gemini transcribes speech and analyzes selected app images during tasks.":
+            "Gemini receives voice and a continuous stream of selected app images. Flash can continue interrupted tasks.");
+    }
+ });
+ text(l,"Action speed",16);pace=new Spinner(this);pace.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Deliberate","Balanced","Fast"}));pace.setSelection(2);l.addView(pace);
  prefs=new EditText(this);prefs.setHint("Optional preferences, e.g. explain dates in English");prefs.setMaxLines(3);prefs.setSaveEnabled(false);prefs.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});l.addView(prefs);
  button(l,"Start agent",()->startLive());button(l,"Stop agent",()->{stopService(new Intent(this,UniversalLiveService.class));stopService(new Intent(this,LiveVoiceService.class));if(PilotService.instance!=null)PilotService.instance.stop();refresh();});
- button(l,"Instagram Trainer",()->startActivity(new Intent(this,TrainerActivity.class)));text(l,"Try “Go to my account and open my first photo” or “Point to comments”, then “Tap here”.",16);
+ text(l,"Try “Open Clock and go to Timer” or “Open Calendar and explain this week”.",16);
  text(l,"Tap the status to expand a result. Hold it to move the bar. Stop cancels a task. × ends sharing. Mute pauses the microphone only.",14);
- text(l,"Up to 9 minutes per session. Google receives microphone audio, selected app images, UI labels, preferences and requests. API charges may apply. Avoid private screens. Uncertain taps and non-search text entry need review.",14);refreshScope();}
+ text(l,"Actions run without confirmation. Restricted or ambiguous actions can stop the task. Avoid private screens. API charges may apply. Sessions last up to 9 minutes.",14);
+ button(l,"Optional Instagram recorder",()->startActivity(new Intent(this,TrainerActivity.class)));refreshScope();}
  void loadApps(){PackageManager pm=getPackageManager();List<ResolveInfo> list=pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);list.sort(new ResolveInfo.DisplayNameComparator(pm));Set<String> seen=new HashSet<>();for(ResolveInfo r:list){String p=r.activityInfo.packageName;if(p.equals(getPackageName())||PilotService.blocked(p)||!seen.add(p))continue;packages.add(p);labels.add(r.loadLabel(pm).toString()+" · "+p);}if(packages.contains("com.instagram.android"))chosen.add("com.instagram.android");}
  void refreshScope(){scopeText.setText(chosen.isEmpty()?"No apps selected":chosen.size()+" app(s) selected · screen sharing restricted to these apps");}
  void choose(){if(UniversalLiveService.instance!=null){toast("Stop the session before changing apps.");return;}if(packages.isEmpty()){toast("No eligible apps found.");return;}boolean[] checked=new boolean[packages.size()];for(int i=0;i<checked.length;i++)checked[i]=chosen.contains(packages.get(i));new AlertDialog.Builder(this).setTitle("Allow selected app screens").setMultiChoiceItems(labels.toArray(new String[0]),checked,(d,i,c)->checked[i]=c).setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{chosen.clear();for(int i=0;i<checked.length;i++)if(checked[i])chosen.add(packages.get(i));refreshScope();}).show();}
  @Override protected void onResume(){super.onResume();ui.removeCallbacks(ticker);ui.post(ticker);}
  @Override protected void onPause(){ui.removeCallbacks(ticker);super.onPause();}
  void refresh(){if(status!=null)status.setText(PilotService.instance==null?"Device control: disabled":UniversalLiveService.instance==null?"Ready · microphone and screen off":UniversalLiveService.instance.connected?"Live agent active":"Connecting…");}
- void startLive(){if(TrainerActivity.recorder!=null){toast("Finish or discard the training session first.");return;}if(Build.VERSION.SDK_INT<34){toast("Android 14 or later is required for window-only capture.");return;}if(PilotService.instance==null){toast("Enable device control first.");return;}if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},81);return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},82);return;}String k=key.getText().toString().trim();if(k.isEmpty()){toast("Enter your Gemini API key.");return;}if(chosen.isEmpty()){toast("Choose at least one app.");return;}if(UniversalLiveService.instance!=null){toast("Session already active.");return;}ArrayList<String> apps=new ArrayList<>(chosen);boolean useFreefall=!liveMode.isChecked();new AlertDialog.Builder(this).setTitle("Start live audio and screen sharing?").setMessage("For up to 9 minutes, Google Gemini receives microphone audio and selected app screenshots and UI information. "+(useFreefall?"On-demand mode captures the screen while working on a request.":"Live screen mode continuously streams selected windows even while muted.")+" Typed requests and preferences also go to Google. Identified navigation and explicit Instagram likes run immediately. Screen contents and nearby speech may contain personal information; use only with permission and avoid private screens. API charges may apply. End sharing with × or the notification. Uncertain taps and text entry need review. The app uses your API key only in memory.").setNegativeButton("Cancel",null).setPositiveButton("Start",(d,w)->{try{stopService(new Intent(this,LiveVoiceService.class));startForegroundService(new Intent(this,UniversalLiveService.class).setAction("start").putExtra("api_key",k).putStringArrayListExtra("scope",apps).putExtra("freefall",useFreefall).putExtra("prefs",prefs.getText().toString().trim()).putExtra("pace",new int[]{950,520,350}[pace.getSelectedItemPosition()]));}catch(Exception e){toast("Cannot start live agent.");}}).show();}
+ void startLive(){if(TrainerActivity.recorder!=null){toast("Finish or discard the training session first.");return;}if(Build.VERSION.SDK_INT<34){toast("Android 14 or later is required for window-only capture.");return;}if(PilotService.instance==null){toast("Enable device control first.");return;}if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},81);return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},82);return;}String k=key.getText().toString().trim();if(k.isEmpty()){toast("Enter your Gemini API key.");return;}if(chosen.isEmpty()){toast("Choose at least one app.");return;}if(UniversalLiveService.instance!=null){toast("Session already active.");return;}ArrayList<String> apps=new ArrayList<>(chosen);int selected=mode.getSelectedItemPosition();boolean useFreefall=selected!=0;
+ String extraKey=selected==2?routerKey.getText().toString().trim():"";
+ if(selected==2&&(extraKey.isEmpty()||extraKey.equals(k))){toast("Enter a separate OpenRouter key for Qwen.");return;}
+ if(extraKey.contains("\\n")||extraKey.contains("\\r")||!extraKey.matches("[ -~]*")){toast("Check OpenRouter key");return;}
+ String sharing=selected==2?"Google receives microphone audio for transcription. OpenRouter and its model provider receive task screenshots, app labels, UI data, preferences and requests.":
+    selected==1?"Google receives microphone audio, requests, preferences, selected app labels, UI data and task screenshots.":
+    "Google receives microphone audio, requests, preferences, UI data and continuous images of selected app windows, including while muted.";
+ new AlertDialog.Builder(this).setTitle("Start hands-free control?").setMessage(sharing+
+    " Actions run immediately without per-step confirmation. Avoid sensitive screens. Stop cancels the task. × ends sharing. Up to 9 minutes. API charges may apply.").setNegativeButton("Cancel",null).setPositiveButton("Start",(d,w)->{try{stopService(new Intent(this,LiveVoiceService.class));startForegroundService(new Intent(this,UniversalLiveService.class).setAction("start").putExtra("api_key",k).putStringArrayListExtra("scope",apps).putExtra("freefall",useFreefall).putExtra("router_key",extraKey).putExtra("prefs",prefs.getText().toString().trim()).putExtra("pace",new int[]{800,380,185}[pace.getSelectedItemPosition()]));}catch(Exception e){toast("Cannot start live agent.");}}).show();}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==81||r==82){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)startLive();else toast("Permission required.");}}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 }

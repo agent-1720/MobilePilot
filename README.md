@@ -1,4 +1,4 @@
-# MobilePilot 3.0 • Android voice and screen control
+# MobilePilot 3.1 • Android voice and screen control
 
 This research build uses Android accessibility and the Gemini API to operate apps you select. The live agent needs **Android 14 or later**, a Gemini API key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
 
@@ -6,14 +6,27 @@ This research build uses Android accessibility and the Gemini API to operate app
 
 1. Open [Android builds](https://github.com/agent-1720/MobilePilot/actions/workflows/build.yml?query=branch%3Amobilepilot-live-android) while signed into GitHub. Choose the latest successful run on the mobilepilot-live-android branch. Download MobilePilot-APK from Artifacts. Extract the ZIP and install app-debug.apk. A debug APK from a different build machine may have a different signing key.
 2. Open MobilePilot and enter your Gemini API key. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
-3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram and Calendar. Leave **Live screen** on for the combined audio and window stream. Turn it off for the previous speech recognizer and on-demand screen analysis.
+3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Live + Flash** uses your existing Gemini key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
+
+## How an unfamiliar app works
+
+The phone looks for named controls in the current app. For a sequence like **Open Clock and go to Timer then tap Start**, each step uses the updated screen. A matching label needs no model round trip after speech recognition. If the target is hidden, the vision planner gets the goal, current image, live UI labels and previous steps. It can inspect menus or scroll, then choose its next step. A request can still fail when an app hides its interface.
+
+| Screen model | Voice | Visual decisions |
+|---|---|---|
+| Gemini 3.8 Live + Flash | Gemini 3.8 Live | Live audio and selected-window frames. Flash handles typed requests and can resume an unfinished task after a verified screen change. |
+| Gemini 3.8 Flash | Gemini 3.5 Transcribe Live | Screenshots and controls during tasks. Both Gemini modes use Gemini 3.5 Flash Lite to check proposed model completions. |
+| Qwen3-VL 8B | Gemini 3.5 Transcribe Live | [Qwen3-VL-8B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) receives task images and text through [OpenRouter](https://openrouter.ai/qwen/qwen3-vl-8b-instruct). Add a separate OpenRouter key. This is hosted inference. No weights ship in the APK. |
+
+Fast mode uses a 185 ms wait for common actions. App loading, recognition and model calls add time. The floating bar reports the elapsed time for a completed task starting when the app accepted the command. It excludes the time spent speaking and waiting for transcription. Type a command to isolate recognition issues.
 
 ## Commands to try
 
 | Say or type | Expected behavior |
 | --- | --- |
+| Open Clock and go to Timer | Find the named tab when exposed by the selected app. |
 | Open Instagram and go to my account | Launch the selected Instagram app and locate your profile using the bottom tab and profile controls. |
 | Open the first photo | Find your own profile grid and open the first identifiable photo or carousel, skipping an identified video. “First post” includes video. The local path handles ordinals through sixth. |
 | Go to my account and open my first photo | Wait for the profile to load, check the grid in row order and inspect the result. |
@@ -30,10 +43,10 @@ This research build uses Android accessibility and the Gemini API to operate app
 
 ## Data and limitations
 
-- The app uses Google's API. While connected, Google can receive microphone audio, selected app screenshots, app names, UI labels, requests, preferences and results. The app keeps the key in memory for the session. API fees and Google's data terms apply. Live screen mode sends selected app frames even between requests. A muted microphone does not stop video.
-- Avoid private chats, bank apps, passwords, codes, personal calendars and confidential content. Restrictions and screen detection are imperfect. Uncertain coordinate taps, long presses and non-search typing have a time-limited review. The app blocks some actions outright. Confirming an action sends it to the real app. An explicit, identified like is immediate.
-- Instagram versions, account layouts, language, hidden accessibility labels and slow networks affect results. A missing or ambiguous Like control stops the shortcut. Model navigation can require review. This is a test build with no promise of universal app support, exact desktop speed or error-free results.
-- The on-device Instagram Trainer remains separate. Recording examples does not train the live model automatically.
+- Google receives microphone audio in every mode. Gemini modes can also send selected window images, controls, authorized app names, preferences, tasks and previous outcomes to Google. In Qwen mode these task inputs go to OpenRouter and the serving provider. API keys are held in app memory during use. Provider billing and data policies apply.
+- There is one session-start sharing notice. In-session actions run without confirmation. Ambiguous targets, sensitive screens and restricted actions can stop a task. The checks are imperfect. Avoid private, financial and authentication screens. A real Instagram Like can change your account.
+- The optional recorder is separate. You can use the agent without recording demonstrations. The model cannot access private content behind inaccessible screens.
+- This debug build needs real device testing. The mock tests do not measure provider performance, speech accuracy or behavior on any specific Android skin.
 
 ## Development
 

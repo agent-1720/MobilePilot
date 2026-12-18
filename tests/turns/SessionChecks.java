@@ -20,7 +20,8 @@ class UniversalLiveService {
 }
 class UniversalActions {
     Object latest=new Object(),observed;
-    boolean pointed;
+    boolean pointed,changed;
+    boolean changedSinceAction(){return changed;}
     int launches,tools;
     void unpoint(){pointed=false;}
     static String clean(String s,int max){return s.substring(0,Math.min(max,s.length()));}
@@ -86,6 +87,11 @@ public class SessionChecks {
         check(v.planner.goal.equals("open calendar")&&v.planner.plans==2,"On-demand speech mode");
         session.receive(words("stop",true));v.drain();
         check(!v.planner.active(),"Spoken stop");
+        v.freefallMode=false; v.actions.changed=true;
+        session.receive(words("show the details",true));session.receive(call("open_app"));
+        session.result(new JSONArray().put(obj("id","open_app","response",obj("ok",true))));
+        v.drain();check(v.planner.plans==3,"Resume after the screen actually changed");
+        session.receive(call("open_app"));v.drain();check(v.planner.plans==3,"Old live call cannot take ownership back");
         System.out.println(checks+" session checks passed");
     }
 }

@@ -16,6 +16,11 @@ final class TurnGate {
         owner=direct?Owner.LOCAL:stream?Owner.LIVE:Owner.PLANNER;
     }
     void acted(){if(owner==Owner.LIVE)progressed=true;}
+    boolean resume(int token,boolean screenChanged){
+        if(!live(token)||!progressed||!screenChanged)return false;
+        owner=Owner.PLANNER;
+        return true;
+    }
     boolean fallback(int token){
         if(!live(token)||progressed)return false;
         owner=Owner.PLANNER;

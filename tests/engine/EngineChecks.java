@@ -1,0 +1,70 @@
+package com.mobilepilot.agent;
+
+import java.util.*;
+import static com.mobilepilot.agent.ScreenFlow.*;
+import static com.mobilepilot.agent.ScreenFlow.Kind.*;
+
+public final class EngineChecks {
+    static int count;
+    static void expect(boolean ok,String scenario){
+        if(!ok)throw new AssertionError(scenario);
+        count++;
+    }
+    static Item button(int id,String text){return new Item(id,text,"",true,false,false);}
+    static Screen screen(long stamp,Item... controls){
+        return new Screen("sample.app",stamp,Arrays.asList(controls));
+    }
+    public static void main(String[] args){
+        ScreenFlow f=new ScreenFlow("open clock and go to timer then tap start");
+        expect(f.compound()&&f.appName().equals("clock"),"Exact application launch");
+        expect(f.next(null,"sample.app",0).kind==LAUNCH,"Launch without needing current UI");
+        expect(f.next(null,"",80).kind==WAIT,"Cold start");
+        Screen home=screen(1,button(5,"World clock"),button(11,"Timer, tab 2 of 4"));
+        Next timer=f.next(home,"",340);expect(timer.kind==TAP&&timer.id==11,"Unfamiliar tab");
+        expect(f.next(home,"",500).kind==WAIT,"No tap on stale screen");
+        Screen detail=screen(2,button(22,"Cancel"),button(31,"Start button"));
+        Next start=f.next(detail,"",700);expect(start.id==31&&start.kind==TAP,"Re-read target after navigation");
+        expect(f.next(screen(3,button(7,"Pause")),"",925).kind==FINISH,"Observe after final action");
+        ScreenFlow rejected=new ScreenFlow("tap start");
+        rejected.next(detail,"",10);
+        expect(rejected.next(detail,"",1800).kind==STOP,"Never retry a side effect on an unchanged screen");
+
+        ScreenFlow cafe=new ScreenFlow("open menus then select seasonal then open ginger tea");
+        expect(cafe.next(screen(1,button(0,"Menus")),"",0).kind==TAP,"Unknown app with visible button");
+        expect(cafe.next(screen(2,button(5,"Seasonal")),"",180).id==5,"Dynamic screen label");
+        expect(cafe.next(screen(3,button(9,"Ginger tea")),"",360).id==9,"No restaurant-specific instruction file");
+        expect(cafe.next(screen(4,button(8,"Ingredients")),"",575).kind==FINISH,"New page");
+        ScreenFlow handoff=new ScreenFlow("open calendar and explain next week");
+        handoff.next(null,"sample.app",0);
+        Next plan=handoff.next(screen(1,button(4,"Agenda")),"",300);
+        expect(plan.kind==PLAN&&plan.text.equals("explain next week"),"Partial handoff preserves remainder");
+        ScreenFlow missing=new ScreenFlow("open books then tap poetry");
+        missing.next(null,"sample.app",0);
+        expect(missing.next(home,"",200).kind==WAIT,"Delay while loading content");
+        expect(missing.next(home,"",910).kind==PLAN,"Seek model guidance for hidden item");
+        ScreenFlow noApp=new ScreenFlow("open books then tap poetry");
+        noApp.next(null,"sample.app",10);
+        expect(noApp.next(null,"",5300).kind==STOP,"Bounded wait");
+        ScreenFlow wrong=new ScreenFlow("tap timer then open menu");
+        wrong.next(home,"",0);
+        expect(wrong.next(new Screen("another.app",2,List.of(button(7,"Menu"))),"",260).kind==STOP,"Accidental app switch");
+        expect(new ScreenFlow("tap one").next(screen(3,button(0,"One"),button(1,"One")),"",0).kind==STOP,"Duplicate control");
+        expect(new ScreenFlow("tap delete").next(screen(1,button(0,"Delete")),"",0).kind==STOP,"Restricted button");
+        expect(new ScreenFlow("tap timer").next(screen(1,new Item(2,"Timer","pay_now",true,false,false)),"",0).kind==STOP,"Unsafe resource");
+        expect(new ScreenFlow("tap events").next(screen(1,new Item(2,"","app:id/btn_events",true,false,false)),"",0).kind==TAP,"Icon ID");
+        expect(new ScreenFlow("tap हिन्दी").next(screen(1,button(3,"हिन्दी")),"",0).id==3,"Non-English label");
+        expect(new ScreenFlow("tap hidden").next(screen(1,new Item(3,"Hidden","",false,false,false)),"",0).kind==PLAN,"Disabled node");
+        expect(new ScreenFlow("open timer").next(screen(1,new Item(2,"Timer","",true,true,false)),"",0).kind==FINISH,"Selected tab");
+        expect(!ScreenRules.allowed("show the schedule","Start","",false),"No implicit start");
+        expect(!ScreenRules.allowed("open feed","Like","",false),"Like shortcut owns heart");
+        expect(!ScreenRules.allowed("open the page","Notifications","",true),"Toggle needs explicit target");
+        expect(ScreenRules.visual("open menu","Menu"),"Visual navigation icon");
+        expect(!ScreenRules.visual("tap buy","Buy"),"No visual purchase");
+        expect(!ScreenRules.visual("circle profile","Profile"),"No tap while guiding");
+        expect(ScreenRules.acceptsText("type Blue Sky","Blue Sky",false),"Requested draft");
+        expect(!ScreenRules.acceptsText("type Blue Sky","other text",false),"No screen-injected text");
+        expect(ScreenRules.acceptsText("find mangoes","mangoes",true),"Requested search");
+        expect(!ScreenRules.acceptsText("show apples","apples",false),"No implicit typing in non-search field");
+        System.out.println(count+" general control checks passed");
+    }
+}

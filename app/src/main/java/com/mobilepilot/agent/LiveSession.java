@@ -98,13 +98,13 @@ final class LiveSession {
                     lastVoice=SystemClock.elapsedRealtime();
                     v.say("Heard · "+UniversalActions.clean(phrase,88));
                     v.h.removeCallbacks(flush);
-                    v.h.postDelayed(flush,input.optBoolean("finished")?80:520);
+                    v.h.postDelayed(flush,input.optBoolean("finished")?60:380);
                 }
             }
             if(sc.optBoolean("turnComplete")){
                 if(!phrase.trim().isEmpty())commit(false);
                 int token=gate.token();
-                v.h.postDelayed(()->fallback(token),250);
+                v.h.postDelayed(()->fallback(token),180);
             }
         }
         JSONObject call=event.optJSONObject("toolCall");
@@ -146,8 +146,8 @@ final class LiveSession {
             if(!direct)p.schedule(0);
             return;
         }
-        v.say("Working · "+UniversalActions.clean(q,80));
-        watch(4700);
+        v.say("Gemini Live · "+UniversalActions.clean(q,80));
+        watch(2300);
         JSONArray calls=early;early=null;
         if(calls!=null)tools(calls);
     }
@@ -158,7 +158,8 @@ final class LiveSession {
     }
     private void fallback(int token){
         if(!gate.live(token)||pending!=null||!v.active())return;
-        if(gate.fallback(token)){
+        if(gate.fallback(token)||gate.resume(token,a.changedSinceAction())){
+            if(acted)p.record("The live model paused after a screen change. Inspect the new state and continue only unfinished steps.");
             a.observed=null;
             p.schedule(0);
         }else{
@@ -194,7 +195,7 @@ final class LiveSession {
         if(name.equals("get_screen")&&a.latest==null){
             a.refresh();
             int token=gate.token();
-            v.h.postDelayed(()->{if(gate.live(token)&&pending==fc)a.calls(list);},420);
+            v.h.postDelayed(()->{if(gate.live(token)&&pending==fc)a.calls(list);},270);
         }else a.calls(list);
     }
     void result(JSONArray data){
@@ -212,7 +213,7 @@ final class LiveSession {
         if(ok&&name.equals("start_scroll")){
             gate.reset();p.goal="";v.say("Scrolling · say Stop");return;
         }
-        if(!ok&&(status.toLowerCase(Locale.ROOT).contains("approval")||status.contains("restricted"))){
+        if(!ok&&status.toLowerCase(Locale.ROOT).contains("restricted")){
             interrupt("Stopped · "+status);return;
         }
         if(!ok&&++misses>=3){fallback(gate.token());return;}
@@ -221,7 +222,7 @@ final class LiveSession {
             p.record(name+" · "+status);
             v.say("Checking the updated screen…");
         }
-        watch(6000);
+        watch(3100);
     }
     private void rejectEarly(String reason){
         v.h.removeCallbacks(expire);
