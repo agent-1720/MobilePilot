@@ -13,3 +13,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/engine" "$src/ScreenFlow.
 java -cp "$out/engine" com.mobilepilot.agent.EngineChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/perf" "$src/CapturePolicy.java" "$src/PerformanceStats.java" tests/perf/*.java
 java -cp "$out/perf" com.mobilepilot.agent.PerformanceChecks
+java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/local" "$src/LocalVoice.java" tests/local/*.java
+java -cp "$out/local" com.mobilepilot.agent.LocalChecks

@@ -116,7 +116,7 @@ final class UniversalActions {
     PowerManager pm=v.getSystemService(PowerManager.class);
     return pm!=null&&(pm.isPowerSaveMode()||pm.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE);
  }
- boolean canCapture(){return !closed&&v.active()&&!v.editing()&&(!v.freefallMode||v.planner.active());}
+ boolean canCapture(){return !v.local&&!closed&&v.active()&&!v.editing()&&(!v.freefallMode||v.planner.active());}
  void startFrames(){refresh();}
  void scheduleCapture(){
     v.h.removeCallbacks(frameLoop);

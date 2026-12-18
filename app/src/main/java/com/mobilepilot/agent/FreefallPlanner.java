@@ -117,6 +117,12 @@ final class FreefallPlanner {
  void plan(int retries){
  if(goal.isEmpty()||!v.active())return;if(!active()||turn>=22){finish("Stopped · task limit reached");return;}if(busy||waitingAction)return;
  if(advanceText())return;
+ if(v.local){
+    finish(textIntent.kind==TextIntent.Kind.SEARCH?"Open the search field and repeat the query":
+        textIntent.kind==TextIntent.Kind.SEND?"Open the intended chat and repeat the message":
+        "No matching local control · try a visible button name");
+    return;
+ }
  long now=SystemClock.elapsedRealtime();
  if(budget.cooldown(now)>0){finish("AI provider rate limited · try in "+((budget.cooldown(now)+999)/1000)+"s or check quota. Local commands still work.");return;}
  if(budget.spacing(now)>0){schedule(budget.spacing(now));return;}
@@ -132,7 +138,7 @@ final class FreefallPlanner {
  v.say("● Planning · step "+turn);query(PLANNER,GRAMMAR,context,f,false);
  }
  void query(String model,String system,String text,UniversalActions.Frame f,boolean verify){
- if(key==null||!active()){finish("Agent unavailable");return;}
+ if(v.local||key==null||!active()){finish("Agent unavailable");return;}
  long now=SystemClock.elapsedRealtime();
  if(budget.cooldown(now)>0){finish("AI provider rate limited · check quota; local tasks still work");return;}
  if(budget.spacing(now)>0){int generationNow=generation;v.h.postDelayed(()->{if(generationNow==generation&&active()){if(verify)verify(summary);else schedule(0);}},budget.spacing(now));return;}

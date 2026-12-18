@@ -1,0 +1,1 @@
+package android.speech; public class RecognizerIntent {public static String ACTION_RECOGNIZE_SPEECH="",EXTRA_LANGUAGE_MODEL="",LANGUAGE_MODEL_FREE_FORM="",EXTRA_LANGUAGE="lang",EXTRA_PREFER_OFFLINE="",EXTRA_PARTIAL_RESULTS="";}

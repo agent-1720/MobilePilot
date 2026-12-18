@@ -1,4 +1,10 @@
-# MobilePilot 3.5 • Android voice and screen control
+# MobilePilot 3.6 · Local mode
+
+Local is the default. Select apps, enable accessibility, grant microphone access and start. Android on-device speech tries English (India), then English (US) if unavailable. Use Type if your device lacks the service or language pack. Sessions last nine minutes. Mute, Stop and × remain available.
+
+Local mode skips screenshots and cloud requests. It uses rules and accessible controls. Try Open Clock, Go back, Open Blinkit and search for Dairy Milk, or Type hello in a focused field. Entering a query does not guarantee results. Open the intended conversation before sending. Online apps still need connectivity. No general-purpose offline vision model is bundled. Test offline with Clock in airplane mode, then check Stats for zero planner calls.
+
+## Optional cloud modes
 
 This research build uses Android accessibility and a selected cloud provider to operate apps you select. The live agent needs **Android 14 or later**, a Groq or Gemini key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
 
@@ -12,7 +18,7 @@ Local commands run first. Groq Qwen 3.8 27B receives the selected task screensho
 
 1. Open [Android builds](https://github.com/agent-1720/MobilePilot/actions/workflows/build.yml?query=branch%3Amobilepilot-live-android) while signed into GitHub. Choose the latest successful run on the mobilepilot-live-android branch. Download MobilePilot-APK from Artifacts. Extract the ZIP and install app-debug.apk. A debug APK from a different build machine may have a different signing key.
 2. Open MobilePilot and enter your Groq key for Groq mode or a Gemini key for Google modes. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
-3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default Groq mode uses a single Groq Console key.
+3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The optional Groq mode uses a single Groq Console key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
 
@@ -26,7 +32,7 @@ The 3.4 regression suite covers intent parsing and policy decisions; real keyboa
 
 ## API quota handling
 
-Groq is the default. Local actions do not require a vision planner request, though voice still requires the selected transcription service. Remote planning requests are spaced at least 1.2 seconds apart. HTTP 429 pauses new planner requests for the provider-supplied numeric Retry-After duration or 60 seconds if unavailable; there is no automatic retry of a failed task. Stats shows session planner request and 429 counts. A provider daily quota, audio quota, or billing limit cannot be bypassed by this app.
+Groq is optional. Local actions do not require a vision planner request, though voice still requires the selected transcription service. Remote planning requests are spaced at least 1.2 seconds apart. HTTP 429 pauses new planner requests for the provider-supplied numeric Retry-After duration or 60 seconds if unavailable; there is no automatic retry of a failed task. Stats shows session planner request and 429 counts. A provider daily quota, audio quota, or billing limit cannot be bypassed by this app.
 
 ## Performance and acceleration
 

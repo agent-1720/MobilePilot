@@ -20,7 +20,8 @@ public class UniversalLiveService extends Service {
  static UniversalLiveService instance;
  static final String MODEL="gemini-3.8-live";
  final Handler h=new Handler(Looper.getMainLooper());
- final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq;
+ final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local;
+ final LocalVoice offline=new LocalVoice(this);
  final GroqVoice voice=new GroqVoice(this);
  volatile boolean running,connected;
  volatile AudioRecord mic;
@@ -37,21 +38,22 @@ public class UniversalLiveService extends Service {
  if(i==null||!"start".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
  if(running)return START_NOT_STICKY;
  key=i.getStringExtra("api_key");i.removeExtra("api_key");freefallMode=i.getBooleanExtra("freefall",true);
- groq=i.getBooleanExtra("groq",false);if(groq)freefallMode=true;
+ local=i.getBooleanExtra("local",false);groq=!local&&i.getBooleanExtra("groq",false);if(local||groq)freefallMode=true;
  ArrayList<String> apps=i.getStringArrayListExtra("scope");
- if(key==null||key.trim().isEmpty()||apps==null||apps.isEmpty()||PilotService.instance==null||Build.VERSION.SDK_INT<34||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
+ if((!local&&(key==null||key.trim().isEmpty()))||apps==null||apps.isEmpty()||PilotService.instance==null||Build.VERSION.SDK_INT<34||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
  for(String p:apps)if(!PilotService.blocked(p)&&!p.equals(getPackageName()))scope.add(p);
- if(scope.isEmpty()){stopSelf();return START_NOT_STICKY;}planner.start(key);
+ if(scope.isEmpty()){stopSelf();return START_NOT_STICKY;}planner.start(local?null:key);
  String extra=i.getStringExtra("router_key");i.removeExtra("router_key");
- if(!groq&&freefallMode&&extra!=null&&!extra.isEmpty())planner.routerKey=extra;
+ if(!local&&!groq&&freefallMode&&extra!=null&&!extra.isEmpty())planner.routerKey=extra;
  actionDelay=Math.min(1000,Math.max(175,i.getIntExtra("pace",185)));gpuResize=i.getBooleanExtra("gpu_resize",true);
  preferences=UniversalActions.clean(i.getStringExtra("prefs")==null?"":i.getStringExtra("prefs"),300);
  NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("universal","MobilePilot live audio and screen",NotificationManager.IMPORTANCE_LOW));
  PendingIntent stop=PendingIntent.getService(this,3,new Intent(this,UniversalLiveService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
- startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
+ startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
  instance=this;running=true;deadline=SystemClock.elapsedRealtime()+9*60*1000;
  if(!overlay()){stopSelf();return START_NOT_STICKY;}
  say("Connecting live AI…");h.postDelayed(()->stopSelf(),9*60*1000);
+ if(local){key=null;connected=true;say("Local · ready");offline.restart();return START_NOT_STICKY;}
  if(groq){
     key=null;
     client=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
@@ -92,7 +94,7 @@ public class UniversalLiveService extends Service {
         mute=control("Mute",0xffccddff,()->changeMute(!muted));header.addView(mute);
         header.addView(control("Type",0xffccddff,()->edit(true)));
         header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
-        header.addView(control("Stop",0xffffa7a7,()->{voice.cancel();session.interrupt(muted?"Paused":"Stopped · listening");}));
+        header.addView(control("Stop",0xffffa7a7,()->{voice.cancel();if(local)offline.restart();session.interrupt(muted?"Paused":"Stopped · listening");}));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);header.addView(end);
         caption=new TextView(p);caption.setTextSize(15);caption.setTextColor(0xffffda96);caption.setMaxLines(5);
@@ -119,14 +121,14 @@ public class UniversalLiveService extends Service {
  }
  void changeMute(boolean next){
     if(!active())return;
-    voice.cancel();muted=next;mute.setText(muted?"Mic on":"Mute");
+    voice.cancel();muted=next;if(local)offline.restart();mute.setText(muted?"Mic on":"Mute");
     session.interrupt(muted?"Muted · Type to continue":"Listening…");
  }
  boolean editing(){return editor!=null&&editor.getVisibility()==View.VISIBLE;}
  void edit(boolean open){
     if(!active())return;
     if(open){
-        voice.cancel();wasMuted=muted;
+        offline.close();voice.cancel();wasMuted=muted;
         muted=true;
         session.startTyping();
         panel.flags&=~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
@@ -143,7 +145,7 @@ public class UniversalLiveService extends Service {
         prompt.requestFocus();
         prompt.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class)
             .showSoftInput(prompt,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT),160);
-    }else say(muted?"Muted · Type to continue":"Listening…");
+    }else {if(local)offline.restart();say(muted?"Muted · Type to continue":"Listening…");}
  }
  void submit(){
     String text=prompt.getText().toString().trim();
@@ -154,7 +156,7 @@ public class UniversalLiveService extends Service {
     edit(false);
     h.postDelayed(()->{
         if(active()&&!editing()){
-            muted=restore;
+            muted=restore;if(local)offline.restart();
             if(token==session.gate.token()&&session.gate.owner()==TurnGate.Owner.HEARING)session.typed(text);
         }
     },220);
@@ -202,5 +204,5 @@ public class UniversalLiveService extends Service {
     if(r!=null&&r.optString("id").startsWith("freefall-"))planner.result(results);
     else session.result(results);
  }
- @Override public void onDestroy(){running=false;connected=false;voice.cancel();if(groq&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if(groq&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }
