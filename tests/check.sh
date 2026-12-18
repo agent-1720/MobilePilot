@@ -6,7 +6,7 @@ trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/com/mobilepilot/agent
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out" "$src/DirectControls.java" "$src/Commands.java" "$src/TurnGate.java" tests/flows/*.java
 java -cp "$out" com.mobilepilot.agent.FlowChecks
-java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/turns" "$src/LiveSession.java" "$src/Commands.java" "$src/TurnGate.java" "$src/VisionProtocol.java" tests/turns/*.java
+java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/turns" "$src/LiveSession.java" "$src/Commands.java" "$src/TurnGate.java" "$src/VisionProtocol.java" "$src/SpeechClip.java" tests/turns/*.java
 java -cp "$out/turns" com.mobilepilot.agent.SessionChecks
 java -cp "$out/turns" com.mobilepilot.agent.ProtocolChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/engine" "$src/ScreenFlow.java" "$src/ScreenRules.java" "$src/TextIntent.java" "$src/SearchPolicy.java" "$src/CloudBudget.java" "$src/Commands.java" tests/engine/*.java

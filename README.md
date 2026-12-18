@@ -1,12 +1,18 @@
-# MobilePilot 3.4 • Android voice and screen control
+# MobilePilot 3.5 • Android voice and screen control
 
-This research build uses Android accessibility and the Gemini API to operate apps you select. The live agent needs **Android 14 or later**, a Gemini API key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
+This research build uses Android accessibility and a selected cloud provider to operate apps you select. The live agent needs **Android 14 or later**, a Groq or Gemini key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
+
+## Groq mode
+
+Choose Groq · Whisper + Qwen 3.8 and use a gsk_ key from https://console.groq.com/keys. This mode makes no Gemini or OpenRouter requests. Speech detection runs on the phone. After about 600 ms of quiet, detected audio including possible background speech goes to Groq Whisper Large V3 Turbo. Clips over 20 seconds are discarded. Use Mute and Type for keyboard-only commands. Stop cancels the current task and pending audio. The microphone stays active until muted or the session ends.
+
+Local commands run first. Groq Qwen 3.8 27B receives the selected task screenshot, compact control list, requests and preferences when planning or verification is required. The planner and voice have separate cooldowns. Stats shows separate request and HTTP 429 counts. There is no automatic transfer of audio or screenshots to a different provider. Avoid sensitive content and use a test account. Test with a typed search and then a spoken search. API response times, voice detection accuracy and device support need live validation.
 
 ## Install and start
 
 1. Open [Android builds](https://github.com/agent-1720/MobilePilot/actions/workflows/build.yml?query=branch%3Amobilepilot-live-android) while signed into GitHub. Choose the latest successful run on the mobilepilot-live-android branch. Download MobilePilot-APK from Artifacts. Extract the ZIP and install app-debug.apk. A debug APK from a different build machine may have a different signing key.
-2. Open MobilePilot and enter your Gemini API key. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
-3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Flash · on demand** uses your existing Gemini key.
+2. Open MobilePilot and enter your Groq key for Groq mode or a Gemini key for Google modes. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
+3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default Groq mode uses a single Groq Console key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
 
@@ -20,7 +26,7 @@ The 3.4 regression suite covers intent parsing and policy decisions; real keyboa
 
 ## API quota handling
 
-On-demand mode is the default. Local actions do not require a vision planner request, though voice still requires the Google transcription service. Remote planning requests are spaced at least 1.2 seconds apart. HTTP 429 pauses new planner requests for the provider-supplied numeric Retry-After duration or 60 seconds if unavailable; there is no automatic retry of a failed task. Stats shows session planner request and 429 counts. A provider daily quota, audio quota, or billing limit cannot be bypassed by this app.
+Groq is the default. Local actions do not require a vision planner request, though voice still requires the selected transcription service. Remote planning requests are spaced at least 1.2 seconds apart. HTTP 429 pauses new planner requests for the provider-supplied numeric Retry-After duration or 60 seconds if unavailable; there is no automatic retry of a failed task. Stats shows session planner request and 429 counts. A provider daily quota, audio quota, or billing limit cannot be bypassed by this app.
 
 ## Performance and acceleration
 
@@ -65,7 +71,7 @@ Fast mode uses a 185 ms wait for common actions. App loading, recognition and mo
 
 ## Data and limitations
 
-- Google receives microphone audio in every mode. Gemini modes can also send selected window images, controls, authorized app names, preferences, tasks and previous outcomes to Google. In Qwen mode these task inputs go to OpenRouter and the serving provider. API keys are held in app memory during use. Provider billing and data policies apply.
+- Google receives microphone audio in Gemini and OpenRouter modes only. Gemini modes can also send selected window images, controls, authorized app names, preferences, tasks and previous outcomes to Google. In Qwen mode these task inputs go to OpenRouter and the serving provider. API keys are held in app memory during use. Provider billing and data policies apply.
 - There is one session-start sharing notice. In-session actions run without confirmation. Ambiguous targets, sensitive screens and restricted actions can stop a task. The checks are imperfect. Avoid private, financial and authentication screens. A real Instagram Like can change your account.
 - The optional recorder is separate. You can use the agent without recording demonstrations. The model cannot access private content behind inaccessible screens.
 - This debug build needs real device testing. The mock tests do not measure provider performance, speech accuracy or behavior on any specific Android skin.

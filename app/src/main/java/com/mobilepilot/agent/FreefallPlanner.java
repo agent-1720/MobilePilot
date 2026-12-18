@@ -98,6 +98,22 @@ final class FreefallPlanner {
     if(now<textWaitUntil){schedule(150);return true;}
     return false;
  }
+ // Reserve prompt space for the screenshot. IDs always refer to the original frame.
+ JSONObject compact(UniversalActions.Frame f){
+    JSONArray controls=new JSONArray();int left=3900;
+    for(UniversalActions.Node n:f.nodes){
+        JSONObject j=n.json;
+        String label=j.optString("label");
+        if(label.isEmpty())label=j.optString("hint");
+        if(label.isEmpty())label=ScreenRules.resourceName(j.optString("resource"));
+        if(label.isEmpty()&&!n.actionable&&!j.optBoolean("editable"))continue;
+        String line="#"+n.index+" "+(j.optBoolean("editable")?"edit ":n.actionable?"button ":"")
+            +UniversalActions.clean(label,55)+" @"+j.optInt("x")+","+j.optInt("y");
+        if((left-=line.length())<0)break;
+        controls.put(line);
+    }
+    return UniversalActions.obj("app",f.pkg,"controls",controls);
+ }
  void plan(int retries){
  if(goal.isEmpty()||!v.active())return;if(!active()||turn>=22){finish("Stopped · task limit reached");return;}if(busy||waitingAction)return;
  if(advanceText())return;
@@ -105,6 +121,7 @@ final class FreefallPlanner {
  if(budget.cooldown(now)>0){finish("AI provider rate limited · try in "+((budget.cooldown(now)+999)/1000)+"s or check quota. Local commands still work.");return;}
  if(budget.spacing(now)>0){schedule(budget.spacing(now));return;}
  JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;
+ if(v.groq&&f!=null)screen=compact(f);
  // An authorized app may be launched without screen input, but no other screen actions.
  if(f==null&&retries<11&&(a.root()!=null||!history.isEmpty())){
     a.refresh();int token=generation;v.h.postDelayed(()->{if(token==generation)plan(retries+1);},110);return;
@@ -121,12 +138,13 @@ final class FreefallPlanner {
  if(budget.spacing(now)>0){int generationNow=generation;v.h.postDelayed(()->{if(generationNow==generation&&active()){if(verify)verify(summary);else schedule(0);}},budget.spacing(now));return;}
  if(f!=null&&(a.observed!=f||!a.pkg(a.root()).equals(f.pkg))){schedule(400);return;}
  budget.requested(now);remoteRequests++;int token=generation;busy=true;verifying=verify;
- boolean qwen=routerKey!=null;
- String provider=qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";
+ boolean qwen=v.groq||routerKey!=null;
+ String provider=v.groq?"Groq Qwen":qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";
  v.say(provider+(verify?" · checking result":" · step "+turn));
- JSONObject body=VisionProtocol.payload(qwen,model,system,text,f==null?null:f.jpeg);
+ JSONObject body=VisionProtocol.payload(qwen,v.groq?VisionProtocol.GROQ_MODEL:model,system,text,f==null?null:f.jpeg);
  Request.Builder builder=new Request.Builder();
- if(qwen)builder.url(VisionProtocol.OPENROUTER).header("Authorization","Bearer "+routerKey);
+ if(v.groq)builder.url(VisionProtocol.GROQ).header("Authorization","Bearer "+key);
+ else if(qwen)builder.url(VisionProtocol.OPENROUTER).header("Authorization","Bearer "+routerKey);
  else builder.url("https://generativelanguage.googleapis.com/v1beta/models/"+model+":streamGenerateContent?alt=sse").header("x-goog-api-key",key);
  Request request=builder.post(RequestBody.create(body.toString(),MediaType.get("application/json"))).build();
  call=v.client.newBuilder().followRedirects(false).callTimeout(18,java.util.concurrent.TimeUnit.SECONDS).build().newCall(request);
@@ -211,7 +229,8 @@ final class FreefallPlanner {
  if(ok&&turn==0&&ti.kind==TextIntent.Kind.NONE&&(lastDispatch.equals("go_home")||lastDispatch.equals("go_back")||lastDispatch.equals("swipe")||lastDispatch.equals("open_app"))){finish(lastDispatch.equals("go_home")?"● Home screen requested":lastDispatch.equals("open_app")?"● App launch requested":"● Action dispatched");return;}
  schedule(0);}
  void verify(String proposed){if(textIntent.kind==TextIntent.Kind.SEND&&!a.sent){finish("Message was not sent; check the conversation");return;}verify(proposed,0);}
- void verify(String proposed,int attempt){summary=proposed;JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;if(f==null){
+ void verify(String proposed,int attempt){summary=proposed;JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;
+ if(v.groq&&f!=null)screen=compact(f);if(f==null){
     if(attempt<9&&active()){
         a.refresh();int t=generation;v.h.postDelayed(()->{if(t==generation&&active())verify(proposed,attempt+1);},115);
     }else finish("Could not verify: "+proposed);

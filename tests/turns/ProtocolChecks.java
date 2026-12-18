@@ -32,6 +32,27 @@ public class ProtocolChecks {
         try{unsafe.command();throw new AssertionError("Executed stacked actions");}catch(IOException good){count++;}
         try{new VisionProtocol(true).accept(choice("press #3","length"));throw new AssertionError("length");}catch(IOException good){count++;}
         try{new VisionProtocol(true).accept(obj("error","quota"));throw new AssertionError("error");}catch(IOException good){count++;}
+        JSONObject groq=VisionProtocol.payload(true,VisionProtocol.GROQ_MODEL,"rules","goal","XYZ");
+        expect(groq.optString("model").equals("qwen/qwen3.8-27b"),"Groq model");
+        expect(groq.optString("reasoning_effort").equals("none"),"Instruct mode");
+        expect(groq.optJSONArray("messages").optJSONObject(1).optJSONArray("content").optJSONObject(1).optJSONObject("image_url").optString("url").endsWith(",XYZ"),"Groq image");
+        SpeechClip clip=new SpeechClip();
+        byte[] loud=new byte[1600],quiet=new byte[1600];
+        java.util.Arrays.fill(loud,(byte)6);
+        for(int i=0;i<100;i++)clip.accept(quiet);
+        expect(!clip.speaking(),"Silence stays local");
+        clip.accept(loud);clip.accept(loud);clip.accept(loud);
+        expect(clip.speaking(),"Detected speech");
+        for(int i=0;i<11;i++)clip.accept(quiet);
+        byte[] wave=clip.accept(quiet);
+        expect(wave!=null&&!clip.speaking(),"Single clip after pause");
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(wave).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        expect(b.getInt(24)==16000&&b.getInt(40)==wave.length-44&&b.getInt(0)==0x46464952,"16 kHz WAV");
+        for(int i=0;i<430;i++)clip.accept(loud);
+        for(int i=0;i<11;i++)clip.accept(quiet);
+        expect(clip.accept(quiet).length==0,"Discard long commands");
+        clip.accept(loud);clip.accept(loud);clip.reset();
+        expect(!clip.speaking(),"Cancel recording");
         System.out.println(count+" model protocol checks passed");
     }
 }
