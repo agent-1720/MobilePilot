@@ -17,6 +17,10 @@ final class Commands {
     static boolean home(String q) {
         return q.matches("go (to )?home( screen)?|home screen|(close|exit|leave|minimize) (this |the |current )?(app|application)|close instagram");
     }
+    static String launchPrefix(String q) {
+        Matcher m=Pattern.compile("^(?:open|launch) (?:the )?(.+?)(?: app)? (?:and|then)(?: .*)?$").matcher(q);
+        return m.matches()?m.group(1).replace("calandar","calendar"):"";
+    }
     static boolean here(String q) {
         return q.matches("(tap|press|click)( (on )?(here|this|there|it|that|that one))?|open (it|that|this one)");
     }
@@ -64,7 +68,7 @@ final class Commands {
         return label.matches("(unlike|liked|remove like|remove from liked posts|double tap to unlike)( .*)?");
     }
     static boolean positiveHeart(String label) {
-        return label.matches("(like|double tap to like)( this)?( reel| post| photo| video)?( button)?( [0-9]+( [km])?( likes?)?)?");
+        return label.matches("(like|double tap to like)( this)?( reel| post| photo| video)?( button)?( [0-9]+( [0-9]+)?( [km])?( likes?)?)?( double tap to like)?");
     }
     static boolean mediaDescription(String d,boolean photoOnly) {
         String s=d.replaceFirst("^pinned (post )?","");
@@ -72,11 +76,11 @@ final class Commands {
         return s.matches((photoOnly?"(photo|picture|image|carousel)":"(photo|picture|image|post|carousel|video|reel)")+"( .*|$)");
     }
     static String target(String q) {
-        return q.replaceFirst("^(?:tap|press|click|point to|point at|highlight|circle|where is|show me where) (?:on )?(?:the )?","")
+        return q.replaceFirst("^(?:tap|press|click|point to|point at|draw an arrow to|highlight|circle|where is|show me where) (?:on )?(?:the )?","")
                 .replaceFirst(" (button|tab)$","");
     }
     static boolean point(String q) {
-        return q.matches("(point to|point at|highlight|circle|where is|show me where) .+");
+        return q.matches("(point to|point at|draw an arrow to|highlight|circle|where is|show me where) .+");
     }
     static boolean navigationLabel(String label) {
         return label.matches("(open |view |see |show )?(comments?|replies|followers|posts|reels|tagged|search|explore|profile|your profile|home|notifications|messages|inbox|back|navigate up|next month|previous month|today|day|week|month|year|schedule|agenda|calendar|next page|previous page)( tab| button)?") || comment(label);

@@ -1,6 +1,5 @@
 package com.mobilepilot.agent;
 
-import android.os.SystemClock;
 import android.graphics.Rect;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.*;
@@ -15,7 +14,7 @@ final class DirectControls {
  static String text(AccessibilityNodeInfo n){return norm(UniversalActions.str(n.getText()));}
  static String desc(AccessibilityNodeInfo n){return norm(UniversalActions.str(n.getContentDescription()));}
  static boolean valid(AccessibilityNodeInfo n){return n!=null&&n.isVisibleToUser()&&n.isEnabled()&&!n.isPassword()&&INSTAGRAM.equals(UniversalActions.str(n.getPackageName()));}
- static boolean matches(AccessibilityNodeInfo n,String pattern){return text(n).matches(pattern)||desc(n).replaceFirst(" (?:tab )?[1-9] (?:of )?[1-9]$","").replaceFirst(" (?:selected|unselected)$","").matches(pattern);}
+ static boolean matches(AccessibilityNodeInfo n,String pattern){return text(n).matches(pattern)||desc(n).replaceFirst(" (?:selected|unselected)$","").replaceFirst(" (?:tab )?[1-9] (?:of )?[1-9]$","").matches(pattern);}
  void collect(AccessibilityNodeInfo n,List<AccessibilityNodeInfo> list,int depth,int[] budget){if(n==null||depth>35||--budget[0]<0)return;if(valid(n))list.add(n);for(int i=0;i<n.getChildCount()&&budget[0]>0;i++)collect(n.getChild(i),list,depth+1,budget);}
  List<AccessibilityNodeInfo> nodes(AccessibilityNodeInfo root){List<AccessibilityNodeInfo> out=new ArrayList<>();collect(root,out,0,new int[]{1800});return out;}
  Rect rect(AccessibilityNodeInfo n){Rect r=new Rect();n.getBoundsInScreen(r);return r;}
@@ -240,7 +239,7 @@ final class DirectControls {
     String tail=Commands.afterLaunch(q);
     if(!tail.isEmpty()&&v.scope.contains(INSTAGRAM)){
         if(!INSTAGRAM.equals(a.pkg(a.root()))){
-            if(!a.launch(INSTAGRAM))return finish("Can’t launch Instagram");
+            if(!v.session.openedRecently(INSTAGRAM)&&!a.launch(INSTAGRAM))return finish("Can’t launch Instagram");
             waitForLaunch(v.planner.generation,tail,0);return true;
         }
         q=tail;

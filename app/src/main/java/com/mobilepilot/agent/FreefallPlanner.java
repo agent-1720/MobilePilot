@@ -39,6 +39,10 @@ final class FreefallPlanner {
     a.speechUntil=taskEnd;a.steps=0;turn=0;failures=0;unchanged=0;
     v.say("● "+UniversalActions.clean(goal,75));
     if(!Commands.here(q))a.unpoint();
+    if(q.matches("(show|display|pin) (a )?note .+")){
+        v.note(text.replaceFirst("(?i)^.*?\\bnote\\b[ :,-]*",""));finish("Note shown · say Clear note");return true;
+    }
+    if(q.matches("clear (the )?note")){v.note("");finish("Note cleared");return true;}
     if(instant(q)||direct.tryCommand(q))return true;
     if(direct.likeRequest(q)){finish("Open the intended Instagram reel or post first");return true;}
     return false;
@@ -48,7 +52,11 @@ final class FreefallPlanner {
  if(q.matches("(go )?back")){dispatch("go_back",new JSONObject());return true;}
  if(Commands.home(q)){dispatch("go_home",new JSONObject());return true;}
  if(q.matches("swipe (up|down|left|right)")){dispatch("swipe",UniversalActions.obj("direction",q.substring(6)));return true;}
- if(q.startsWith("open ")||q.startsWith("launch ")){String n=q.replaceFirst("^(open|launch) (the )?","").replaceFirst(" app$","").replace("calandar","calendar");JSONArray apps=a.apps();String match=null;int count=0;for(int i=0;i<apps.length();i++){JSONObject item=apps.optJSONObject(i);if(item!=null&&norm(item.optString("label")).equals(n)){match=item.optString("package_name");count++;}}if(count==1){dispatch("open_app",UniversalActions.obj("package_name",match));return true;}}
+ if(q.startsWith("open ")||q.startsWith("launch ")){
+    String name=q.replaceFirst("^(open|launch) (the )?","").replaceFirst(" app$","").replace("calandar","calendar");
+    String app=a.uniqueApp(name);
+    if(!app.isEmpty()){dispatch("open_app",UniversalActions.obj("package_name",app));return true;}
+ }
  return false;
  }
  void schedule(long ms){v.h.removeCallbacks(next);v.h.postDelayed(next,ms);}

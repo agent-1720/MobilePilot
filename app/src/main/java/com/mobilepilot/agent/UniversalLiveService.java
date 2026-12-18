@@ -59,6 +59,7 @@ public class UniversalLiveService extends Service {
  WindowManager.LayoutParams panel;
  LinearLayout header,editor;
  Button mute;
+ TextView caption;
  EditText prompt;
  boolean expanded,wasMuted;
  int dp(int px){return Math.round(px*getResources().getDisplayMetrics().density);}
@@ -85,6 +86,8 @@ public class UniversalLiveService extends Service {
         header.addView(control("Stop",0xffffa7a7,()->session.interrupt(muted?"Paused":"Stopped · listening")));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);header.addView(end);
+        caption=new TextView(p);caption.setTextSize(15);caption.setTextColor(0xffffda96);caption.setMaxLines(5);
+        caption.setVisibility(View.GONE);caption.setOnClickListener(x->note(""));pill.addView(caption);
         editor=new LinearLayout(p);editor.setGravity(Gravity.CENTER_VERTICAL);
         prompt=new EditText(p);prompt.setTextSize(15);prompt.setTextColor(0xffffffff);prompt.setHintTextColor(0xffb3c2db);
         prompt.setHint("What should I do?");prompt.setSingleLine(true);prompt.setSaveEnabled(false);
@@ -92,7 +95,7 @@ public class UniversalLiveService extends Service {
         prompt.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         prompt.setOnEditorActionListener((field,action,event)->{submit();return true;});
         editor.addView(prompt,new LinearLayout.LayoutParams(0,-2,1));
-        editor.addView(control("Go",0xffa1f3d0,this::submit));editor.addView(control("Cancel",0xffffcb82,()->edit(false)));
+        editor.addView(control("Go",0xffa1f3d0,this::submit));editor.addView(control("Cancel",0xffffcb82,()->{session.cancelTyping();edit(false);}));
         editor.setVisibility(View.GONE);pill.addView(editor);
         int width=Math.min(dp(550),getResources().getDisplayMetrics().widthPixels-dp(16));
         panel=new WindowManager.LayoutParams(width,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -110,12 +113,13 @@ public class UniversalLiveService extends Service {
     muted=next;mute.setText(muted?"Mic on":"Mute");
     session.interrupt(muted?"Muted · Type to continue":"Listening…");
  }
+ boolean editing(){return editor!=null&&editor.getVisibility()==View.VISIBLE;}
  void edit(boolean open){
     if(!active())return;
     if(open){
         wasMuted=muted;
         muted=true;
-        session.interrupt("Typing");
+        session.startTyping();
         panel.flags&=~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         panel.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
     }else{
@@ -135,8 +139,21 @@ public class UniversalLiveService extends Service {
  void submit(){
     String text=prompt.getText().toString().trim();
     if(text.isEmpty()||editor.getVisibility()!=View.VISIBLE)return;
+    int token=session.gate.token();
+    boolean restore=wasMuted;
+    wasMuted=true;
     edit(false);
-    session.typed(text);
+    h.postDelayed(()->{
+        if(active()&&!editing()){
+            muted=restore;
+            if(token==session.gate.token()&&session.gate.owner()==TurnGate.Owner.HEARING)session.typed(text);
+        }
+    },220);
+ }
+ void note(String s){
+    if(caption==null)return;
+    caption.setText(UniversalActions.clean(s,190));
+    caption.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);
  }
  void say(String s){if(state!=null){expanded=false;state.setMaxLines(3);state.setText(s);}}
  void showResult(String s){say(s);if(s.length()>58&&state!=null){expanded=true;state.setMaxLines(16);}}

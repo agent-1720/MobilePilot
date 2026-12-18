@@ -15,7 +15,19 @@ final class LiveSession {
     private JSONObject pending;
     private boolean acted;
     private int misses;
-    private long lastVoice;
+    private long lastVoice,launchTime;
+    private String launched="";
+    boolean openedRecently(String name){
+        return !name.isEmpty()&&launched.equals(name)&&SystemClock.elapsedRealtime()-launchTime<3000;
+    }
+    private void prelaunch(String text){
+        if(!launched.isEmpty())return;
+        String prefix=Commands.launchPrefix(Commands.clean(text));
+        String app=a.uniqueApp(prefix);
+        if(!app.isEmpty()&&a.launch(app)){
+            launched=app;launchTime=SystemClock.elapsedRealtime();
+        }
+    }
     private final Runnable flush=()->commit(false);
     private final Runnable expire=()->rejectEarly("No current voice instruction");
     LiveSession(UniversalLiveService service){
@@ -31,6 +43,12 @@ final class LiveSession {
         pending=null;
         v.say(status);
     }
+    void cancelTyping(){
+        gate.reset();phrase="";v.h.removeCallbacks(flush);
+    }
+    void startTyping(){
+        startTurn();v.h.removeCallbacks(flush);phrase="";rejectEarly("Typing");
+    }
     private void startTurn(){
         if(gate.owner()==TurnGate.Owner.HEARING)return;
         boolean steering=p.active()&&gate.owner()!=TurnGate.Owner.IDLE;
@@ -41,7 +59,7 @@ final class LiveSession {
         if(pending!=null)reject(new JSONArray().put(pending),"User interrupted");
         pending=null;
         p.cancel();
-        gate.hearing();acted=false;misses=0;
+        gate.hearing();acted=false;misses=0;launched="";
     }
     void typed(String text){
         if(!v.active()||text.trim().isEmpty())return;
@@ -76,6 +94,7 @@ final class LiveSession {
                     phrase=Commands.merge(phrase,chunk,v.freefallMode);
                     if(phrase.length()>500){interrupt("Command too long");return;}
                     if(stop(phrase))return;
+                    prelaunch(phrase);
                     lastVoice=SystemClock.elapsedRealtime();
                     v.say("Heard · "+UniversalActions.clean(phrase,88));
                     v.h.removeCallbacks(flush);
@@ -94,8 +113,10 @@ final class LiveSession {
             if(list==null||list.length()==0)return;
             if(v.muted){reject(list,"Microphone muted");return;}
             if(gate.owner()==TurnGate.Owner.LIVE){tools(list);return;}
-            if(gate.owner()==TurnGate.Owner.HEARING||gate.owner()==TurnGate.Owner.IDLE
-                ||(!p.active()&&SystemClock.elapsedRealtime()-lastVoice>1800)){
+            JSONObject fc=list.optJSONObject(0);
+            boolean read=fc!=null&&list.length()==1&&Arrays.asList("get_screen","list_apps").contains(fc.optString("name"));
+            if(gate.owner()==TurnGate.Owner.HEARING||read&&(gate.owner()==TurnGate.Owner.IDLE
+                ||(!p.active()&&SystemClock.elapsedRealtime()-lastVoice>1800))){
                 if(early!=null){reject(list,"Wait for user speech");return;}
                 early=list;
                 v.h.removeCallbacks(expire);
@@ -115,7 +136,9 @@ final class LiveSession {
         v.h.removeCallbacks(flush);
         String q=phrase.trim();phrase="";
         if(q.isEmpty()||!v.active()||gate.owner()!=TurnGate.Owner.HEARING||stop(q))return;
+        prelaunch(q);
         boolean direct=p.begin(q);
+        if(!direct&&!launched.isEmpty())p.record("Launch already requested for "+launched+". Verify the foreground app.");
         boolean stream=!typed&&!v.freefallMode;
         gate.claim(direct,stream);
         if(direct||!stream){
@@ -149,6 +172,10 @@ final class LiveSession {
             reject(list,"One tool at a time during a current request");return;
         }
         String name=fc.optString("name");
+        if(!Arrays.asList("task_done","list_apps","open_app","get_screen","wait_screen","stop_scroll").contains(name)
+                &&a.observed==null){
+            reject(list,"Read get_screen for the current user request first.");return;
+        }
         if(name.equals("task_done")){
             JSONObject args=fc.optJSONObject("args");
             String status=args==null?"":args.optString("status").trim();
