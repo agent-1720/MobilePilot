@@ -34,8 +34,15 @@ public class ProtocolChecks {
         try{new VisionProtocol(true).accept(obj("error","quota"));throw new AssertionError("error");}catch(IOException good){count++;}
         JSONObject local=VisionProtocol.payload(true,VisionProtocol.LOCAL_MODEL,"rules","goal","jpeg");
         expect(local.optString("model").equals("qwen3-vl:2b"),"Local vision model");
-        expect(VisionProtocol.OLLAMA.equals("http://127.0.0.1:11434/v1/chat/completions"),"Loopback only");
-        expect(local.optJSONArray("messages").optJSONObject(1).optJSONArray("content").optJSONObject(1).optJSONObject("image_url").optString("url").equals("data:image/jpeg;base64,jpeg"),"Local image");
+        expect(VisionProtocol.OLLAMA.equals("http://127.0.0.1:11434/api/chat"),"Loopback only");
+        expect(local.optJSONArray("messages").optJSONObject(1).optJSONArray("images")!=null,"Local image");
+        expect(!VisionProtocol.payload(true,VisionProtocol.LOCAL_MODEL,"rules","goal",null).optJSONArray("messages").optJSONObject(1).has("images"),"No fallback image");
+        expect(VisionProtocol.localCommand(obj("done",true,"done_reason","stop","message",obj("content","press #2"))).equals("press #2"),"Native command");
+        try{VisionProtocol.localCommand(obj("done",true,"done_reason","length","message",obj("content","press #2")));throw new AssertionError();}catch(IOException e){count++;}
+        expect(VisionProtocol.retryLocal(500,true,false)&&!VisionProtocol.retryLocal(500,true,true)&&!VisionProtocol.retryLocal(404,true,false)&&!VisionProtocol.retryLocal(500,false,false),"One inference retry");
+        expect(VisionProtocol.diagnostic("requires more system memory").startsWith("Memory"),"Memory errors");
+        expect(VisionProtocol.diagnostic("runner exited").startsWith("Model runner"),"Runner error");
+        expect(VisionProtocol.diagnostic("bad image").startsWith("Vision"),"Image error");
         JSONObject groq=VisionProtocol.payload(true,VisionProtocol.GROQ_MODEL,"rules","goal","XYZ");
         expect(groq.optString("model").equals("qwen/qwen3.8-27b"),"Groq model");
         expect(groq.optString("reasoning_effort").equals("none"),"Instruct mode");

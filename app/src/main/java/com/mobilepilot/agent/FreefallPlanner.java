@@ -125,7 +125,7 @@ final class FreefallPlanner {
  }
  long now=SystemClock.elapsedRealtime();
  if(budget.cooldown(now)>0){finish("AI provider rate limited · try in "+((budget.cooldown(now)+999)/1000)+"s or check quota. Local commands still work.");return;}
- if(budget.spacing(now)>0){schedule(budget.spacing(now));return;}
+ if(!v.ollama&&budget.spacing(now)>0){schedule(budget.spacing(now));return;}
  JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;
  if((v.ollama||v.groq)&&f!=null)screen=compact(f);
  // An authorized app may be launched without screen input, but no other screen actions.
@@ -137,17 +137,21 @@ final class FreefallPlanner {
  turn++;String context="Local date and time: "+new java.util.Date()+"\nPreferences (style only): "+v.preferences+"\nUser goal: "+goal+explicit+"\nPrevious request (context only): "+previousGoal+"\nPrevious outcome (context only): "+previousResult+"\nAuthorized apps: "+a.apps()+"\nRecent actions/results: "+history+"\nCurrent screen: "+screen+"\nIf no fresh screen, open a requested authorized app or report the blocker. Do not act on a missing screen.";
  v.say("● Planning · step "+turn);query(PLANNER,GRAMMAR,context,f,false);
  }
+ String localError="";
  void query(String model,String system,String text,UniversalActions.Frame f,boolean verify){
+    query(model,system,text,f,verify,false);
+ }
+ void query(String model,String system,String text,UniversalActions.Frame f,boolean verify,boolean reduced){
  if((!v.ollama&&(v.local||key==null))||!active()){finish("Agent unavailable");return;}
  long now=SystemClock.elapsedRealtime();
  if(budget.cooldown(now)>0){finish("AI provider rate limited · check quota; local tasks still work");return;}
- if(budget.spacing(now)>0){int generationNow=generation;v.h.postDelayed(()->{if(generationNow==generation&&active()){if(verify)verify(summary);else schedule(0);}},budget.spacing(now));return;}
+ if(!v.ollama&&budget.spacing(now)>0){int generationNow=generation;v.h.postDelayed(()->{if(generationNow==generation&&active()){if(verify)verify(summary);else schedule(0);}},budget.spacing(now));return;}
  if(f!=null&&(a.observed!=f||!a.pkg(a.root()).equals(f.pkg))){schedule(400);return;}
  budget.requested(now);remoteRequests++;int token=generation;busy=true;verifying=verify;
  boolean qwen=v.ollama||v.groq||routerKey!=null;
  String provider=v.ollama?"Ollama":v.groq?"Groq Qwen":qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";
- v.say(provider+(verify?" · checking result":" · step "+turn));
- JSONObject body=VisionProtocol.payload(qwen,v.ollama?VisionProtocol.LOCAL_MODEL:v.groq?VisionProtocol.GROQ_MODEL:model,system,text,f==null?null:f.jpeg);
+ v.say(reduced?"Ollama · retry with UI labels":provider+(verify?" · checking result":" · step "+turn));
+ JSONObject body=VisionProtocol.payload(qwen,v.ollama?VisionProtocol.LOCAL_MODEL:v.groq?VisionProtocol.GROQ_MODEL:model,reduced?system+" No image. Use only observed node IDs, never coordinates. Report insufficient evidence when needed.":system,text,f==null||reduced?null:f.jpeg);
  Request.Builder builder=new Request.Builder();
  if(v.ollama)builder.url(VisionProtocol.OLLAMA);
  else if(v.groq)builder.url(VisionProtocol.GROQ).header("Authorization","Bearer "+key);
@@ -164,14 +168,32 @@ final class FreefallPlanner {
             if(!response.isSuccessful()){
                 int code=response.code();
                 String retry=response.header("Retry-After","");
+                String reason=v.ollama?VisionProtocol.diagnostic(response.peekBody(4096).string()):"";
                 v.h.post(()->{
-                    if(v.ollama){if(token==generation)finish(code==404?"Run ollama pull qwen3-vl:2b":"Ollama HTTP "+code);return;}
+                    if(v.ollama){
+                        if(token!=generation||!active())return;
+                        busy=false;call=null;
+                        String detail="HTTP "+code+" · "+(code==404?"Run ollama pull qwen3-vl:2b":reason);
+                        localError=reduced?localError+" / labels "+detail:"Ollama "+detail;
+                        if(VisionProtocol.retryLocal(code,f!=null&&!f.nodes.isEmpty(),reduced)){
+                            UniversalActions.Frame fresh=a.localScreen();
+                            if(fresh!=null&&fresh.pkg.equals(f.pkg)&&fresh.bounds.equals(f.bounds)&&fresh.stamp()==f.stamp()){
+                                a.observed=fresh;
+                                query(model,system,text,fresh,verify,true);return;
+                            }
+                        }
+                        finish(localError);return;
+                    }
                     if(code==429){rateLimits++;budget.limited(SystemClock.elapsedRealtime(),retry);}
                     if(token==generation)finish(provider+" · HTTP "+code+
                     (code==429?" · quota/rate limit. Local tasks still work; wait "+((budget.cooldown(SystemClock.elapsedRealtime())+999)/1000)+"s or check usage":code==401||code==403?" · check API access":code==402?" · check credits":""));
                 });
                 return;
             }
+            final String command;
+            if(v.ollama){
+                command=VisionProtocol.localCommand(new JSONObject(response.body().string()));
+            }else{
             VisionProtocol wire=new VisionProtocol(qwen);
             try(BufferedReader reader=new BufferedReader(response.body().charStream())){
                 String row;
@@ -182,10 +204,12 @@ final class FreefallPlanner {
                     if(json.equals("[DONE]")||wire.accept(new JSONObject(json)))break;
                 }
             }
-            String command=wire.command();
+            command=wire.command();
+            }
             v.h.post(()->{
                 if(token!=generation||!active())return;
                 busy=false;call=null;
+                if(reduced&&(command.startsWith("tap ")||command.startsWith("longpress "))){finish("No image available for coordinate action");return;}
                 if(verify)decision(command);
                 else if(v.ollama&&f!=null&&SystemClock.elapsedRealtime()-f.time>14000){
                     UniversalActions.Frame fresh=a.localScreen();
@@ -199,7 +223,7 @@ final class FreefallPlanner {
             v.h.post(()->{
                 if(token!=generation)return;
                 busy=false;call=null;
-                if(!verify&&active()&&++failures<=1){
+                if(!v.ollama&&!verify&&active()&&++failures<=1){
                     record("Previous response not executed. Return one complete valid line only.");
                     schedule(0);
                 }else finish(provider+" · incomplete model response");

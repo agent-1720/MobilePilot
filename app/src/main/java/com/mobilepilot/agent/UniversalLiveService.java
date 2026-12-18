@@ -98,7 +98,7 @@ public class UniversalLiveService extends Service {
         header.addView(state,new LinearLayout.LayoutParams(0,-2,1));
         mute=control("Mute",0xffccddff,()->changeMute(!muted));header.addView(mute);
         header.addView(control("Type",0xffccddff,()->edit(true)));
-        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
+        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
         header.addView(control("Stop",0xffffa7a7,()->{voice.cancel();if(local)offline.restart();session.interrupt(muted?"Paused":"Stopped · listening");}));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);header.addView(end);

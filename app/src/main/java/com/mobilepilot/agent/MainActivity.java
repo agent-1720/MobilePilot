@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
  void text(LinearLayout l,String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(0xff17243a);l.addView(t);}
  void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);}
  @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(32,72,32,32);l.setBackgroundColor(0xfff5f7fa);scroll.addView(l);setContentView(scroll);
- text(l,"MobilePilot",36);text(l,"3.7 · Local vision",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
+ text(l,"MobilePilot",36);text(l,"3.8 · Local vision",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
  status=new TextView(this);status.setTextSize(16);l.addView(status);
  key=new EditText(this);key.setHint("Gemini API key");key.setInputType(129);key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setTextColor(0xff142033);l.addView(key);
  groqKey=new EditText(this);groqKey.setHint("Groq API key (gsk_…)");groqKey.setInputType(129);groqKey.setSaveEnabled(false);
