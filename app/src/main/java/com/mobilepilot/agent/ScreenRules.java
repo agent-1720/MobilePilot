@@ -21,6 +21,11 @@ final class ScreenRules {
             .replaceFirst(" (tab )?\\d+ (of )?\\d+$","")
             .replaceFirst(" (tab|button|link|icon)$","");
     }
+    static boolean navigationLabel(String label){return GENERIC.matcher(key(label)).matches()&&!restricted(label);}
+    static int navigationId(String line,int count){
+        if(!line.matches("PRESS #[0-9]{1,3}"))return -1;
+        int id=Integer.parseInt(line.substring(7));return id<count?id:-1;
+    }
     static boolean restricted(String value){return BLOCK.matcher(norm(value)).find();}
     static boolean mentions(String goal,String target){
         String t=key(target);

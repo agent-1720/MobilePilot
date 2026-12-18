@@ -1,13 +1,22 @@
 package com.mobilepilot.agent;
 import android.app.*;import android.os.*;import android.content.*;import android.content.pm.*;import android.provider.Settings;import android.widget.*;import android.view.*;import java.util.*;
 public class MainActivity extends Activity {
+ @Override protected void onActivityResult(int request,int result,Intent data){
+    super.onActivityResult(request,result,data);
+    if(request!=400||result!=RESULT_OK||data==null||data.getData()==null)return;
+    toast("Importing model…");
+    new Thread(()->{
+        boolean ok=NativeAgent.install(getApplicationContext(),data.getData());
+        ui.post(()->toast(ok?"Model copied · tested on first use":"Import failed · check model and storage"));
+    }).start();
+ }
  TextView status,scopeText; EditText key,routerKey,groqKey; Spinner mode,pace; CheckBox gpu; EditText prefs; final Handler ui=new Handler(Looper.getMainLooper());
  final ArrayList<String> packages=new ArrayList<>(),labels=new ArrayList<>();final LinkedHashSet<String> chosen=new LinkedHashSet<>();
  final Runnable ticker=new Runnable(){public void run(){refresh();ui.postDelayed(this,1000);}};
  void text(LinearLayout l,String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(0xff17243a);l.addView(t);}
  void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);}
  @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(32,72,32,32);l.setBackgroundColor(0xfff5f7fa);scroll.addView(l);setContentView(scroll);
- text(l,"MobilePilot",36);text(l,"3.8 · Local vision",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
+ text(l,"MobilePilot",36);text(l,"4.0 · Native offline",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
  status=new TextView(this);status.setTextSize(16);l.addView(status);
  key=new EditText(this);key.setHint("Gemini API key");key.setInputType(129);key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setTextColor(0xff142033);l.addView(key);
  groqKey=new EditText(this);groqKey.setHint("Groq API key (gsk_…)");groqKey.setInputType(129);groqKey.setSaveEnabled(false);
@@ -17,8 +26,9 @@ public class MainActivity extends Activity {
  text(l,"Control mode",17);
  mode=new Spinner(this);
  mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
-    "Gemini 3.8 Live + Flash","Gemini 3.8 Flash · on demand","Qwen3-VL 8B · OpenRouter","Groq · Whisper + Qwen 3.8","Local · No API key","Ollama · Qwen3-VL 2B"}));
- l.addView(mode);mode.setSelection(5);
+    "Gemini 3.8 Live + Flash","Gemini 3.8 Flash · on demand","Qwen3-VL 8B · OpenRouter","Groq · Whisper + Qwen 3.8","Native offline · optional Gemma","Ollama · Qwen3-VL 2B"}));
+ l.addView(mode);mode.setSelection(4);
+ button(l,"Import optional Gemma 3 1B .task",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),400));
  routerKey=new EditText(this);routerKey.setHint("OpenRouter API key for Qwen");routerKey.setInputType(129);
  routerKey.setSaveEnabled(false);routerKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
  routerKey.setVisibility(View.GONE);l.addView(routerKey);
@@ -29,7 +39,7 @@ public class MainActivity extends Activity {
         if(gpu!=null)gpu.setVisibility(position==4?View.GONE:View.VISIBLE);if(prefs!=null)prefs.setVisibility(position==4?View.GONE:View.VISIBLE);
         key.setVisibility(position>=3?View.GONE:View.VISIBLE);groqKey.setVisibility(position==3?View.VISIBLE:View.GONE);
         routerKey.setVisibility(position==2?View.VISIBLE:View.GONE);
-        description.setText(position==5?"Run Ollama on this phone at 127.0.0.1:11434 and pull qwen3-vl:2b. Offline speech and typed commands. No cloud fallback.":position==4?"Android offline speech and local UI controls. Use Type if offline speech is unavailable. No cloud vision.":position==3?"Groq receives speech clips and, when needed, selected app screenshots and UI text. No Gemini key required.":position==2?"Gemini transcribes your voice. OpenRouter and its Qwen provider receive task screens and text. Both keys are needed.":
+        description.setText(position==5?"Run Ollama on this phone at 127.0.0.1:11434 and pull qwen3-vl:2b. Offline speech and typed commands. No cloud fallback.":position==4?"Android offline speech and local UI controls. Use Type if offline speech is unavailable. Say Read screen for offline OCR. Import a trusted Gemma 3 1B .task for extra navigation and screen questions.":position==3?"Groq receives speech clips and, when needed, selected app screenshots and UI text. No Gemini key required.":position==2?"Gemini transcribes your voice. OpenRouter and its Qwen provider receive task screens and text. Both keys are needed.":
             position==1?"Gemini transcribes speech. Local controls run first; AI images are sent only when reasoning is needed.":
             "Gemini receives voice and a continuous stream of selected app images. Flash can continue interrupted tasks.");
     }
@@ -55,7 +65,7 @@ public class MainActivity extends Activity {
  String extraKey=selected==2?routerKey.getText().toString().trim():"";
  if(selected==2&&(extraKey.isEmpty()||extraKey.equals(k))){toast("Enter a separate OpenRouter key for Qwen.");return;}
  if(extraKey.contains("\\n")||extraKey.contains("\\r")||!extraKey.matches("[ -~]*")){toast("Check OpenRouter key");return;}
- String sharing=ollama?"Only start with your own trusted Ollama server running. Selected app screenshots, chat content during text tasks, UI labels and commands may go to the local process on port 11434. Voice uses Android offline recognition. Explicit send requests run immediately. Stop cancels the task. × ends the 9-minute session.":local?"MobilePilot processes commands on your phone with Android on-device speech and selected app accessibility controls. No cloud AI or screenshots. Explicit send commands can send messages immediately. Stop cancels the task. × ends the 9-minute session.":groq?"Groq receives detected speech clips, including possible background speech. For cloud planning it receives commands, preferences, selected app names, task screenshots and UI labels.":selected==2?"Google receives microphone audio for transcription. OpenRouter and its model provider receive task screenshots, app labels, UI data, preferences and requests.":
+ String sharing=ollama?"Only start with your own trusted Ollama server running. Selected app screenshots, chat content during text tasks, UI labels and commands may go to the local process on port 11434. Voice uses Android offline recognition. Explicit send requests run immediately. Stop cancels the task. × ends the 9-minute session.":local?"MobilePilot processes commands on your phone with Android on-device speech and selected app accessibility controls. Read screen takes one temporary screenshot of the selected window for offline text recognition. Optional Gemma reads UI labels locally. Explicit send commands can send messages immediately. Stop cancels the task. × ends the 9-minute session.":groq?"Groq receives detected speech clips, including possible background speech. For cloud planning it receives commands, preferences, selected app names, task screenshots and UI labels.":selected==2?"Google receives microphone audio for transcription. OpenRouter and its model provider receive task screenshots, app labels, UI data, preferences and requests.":
     selected==1?"Google receives microphone audio, requests, preferences, selected app labels, UI data and task screenshots.":
     "Google receives microphone audio, requests, preferences, UI data and continuous images of selected app windows, including while muted.";
  new AlertDialog.Builder(this).setTitle("Start hands-free control?").setMessage(local?sharing:sharing+

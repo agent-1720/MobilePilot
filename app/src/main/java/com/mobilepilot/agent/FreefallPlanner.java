@@ -22,7 +22,7 @@ final class FreefallPlanner {
  int remoteRequests,rateLimits;
  TextIntent textIntent=TextIntent.NONE;
  boolean textLaunchTried; long textWaitUntil;
- int generation=0,serial=0,turn=0,failures=0,unchanged=0;
+ volatile int generation=0; int serial=0,turn=0,failures=0,unchanged=0;
  boolean busy=false,waitingAction=false,verifying=false;
  Call call;
  final Runnable next=()->plan(0);
@@ -52,6 +52,7 @@ final class FreefallPlanner {
         schedule(0);
         return true;
     }
+    if(v.local&&!v.ollama&&NativeAgent.read(q)){schedule(0);return true;}
     if(instant(q)||direct.tryCommand(q))return true;
     if(direct.likeRequest(q)){finish("Open the intended Instagram reel or post first");return true;}
     return new LocalNavigator(this,q).start();
@@ -68,6 +69,7 @@ final class FreefallPlanner {
  }
  return false;
  }
+ void awaitText(){int token=generation;a.waitForUi(()->{a.clearUiWait();if(token==generation&&active())schedule(0);},350);}
  void schedule(long ms){v.h.removeCallbacks(next);v.h.postDelayed(next,ms);}
  // Local path is checked after every UI change before asking the provider.
  boolean advanceText(){
@@ -84,7 +86,7 @@ final class FreefallPlanner {
             textWaitUntil=now+4500;
             v.say("Opening "+ti.app+" · local");
         }
-        if(now<textWaitUntil){schedule(180);return true;}
+        if(now<textWaitUntil){awaitText();return true;}
         finish("Selected app screen unavailable or restricted");return true;
     }
     if(current.isEmpty()){finish("Open an authorized, non-sensitive app first");return true;}
@@ -93,9 +95,9 @@ final class FreefallPlanner {
         textWaitUntil=now+1500;
         record("Opened visible search control locally. Wait for search field.");
         v.say("Finding search field · local");
-        schedule(180);return true;
+        awaitText();return true;
     }
-    if(now<textWaitUntil){schedule(150);return true;}
+    if(now<textWaitUntil){awaitText();return true;}
     return false;
  }
  // Reserve prompt space for the screenshot. IDs always refer to the original frame.
@@ -118,6 +120,7 @@ final class FreefallPlanner {
  if(goal.isEmpty()||!v.active())return;if(!active()||turn>=22){finish("Stopped · task limit reached");return;}if(busy||waitingAction)return;
  if(advanceText())return;
  if(v.local&&!v.ollama){
+    if(textIntent.kind==TextIntent.Kind.NONE){NativeAgent.run(this);return;}
     finish(textIntent.kind==TextIntent.Kind.SEARCH?"Open the search field and repeat the query":
         textIntent.kind==TextIntent.Kind.SEND?"Open the intended chat and repeat the message":
         "No matching local control · try a visible button name");

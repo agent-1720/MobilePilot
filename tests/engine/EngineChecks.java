@@ -15,6 +15,12 @@ public final class EngineChecks {
         return new Screen("sample.app",stamp,Arrays.asList(controls));
     }
     public static void main(String[] args){
+        expect(ScreenRules.navigationId("PRESS #12",13)==12,"valid node");
+        expect(ScreenRules.navigationId("PRESS #12",12)==-1,"outside frame");
+        expect(ScreenRules.navigationId("PRESS #1\nPRESS #2",3)==-1,"multiple actions");
+        expect(ScreenRules.navigationLabel("Profile tab"),"navigation");
+        expect(!ScreenRules.navigationLabel("Send"),"no generated sends");
+        expect(!ScreenRules.navigationLabel("Pay now"),"no payment");
         ScreenFlow f=new ScreenFlow("open clock and go to timer then tap start");
         expect(f.compound()&&f.appName().equals("clock"),"Exact application launch");
         expect(f.next(null,"sample.app",0).kind==LAUNCH,"Launch without needing current UI");
