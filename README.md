@@ -1,6 +1,18 @@
-# MobilePilot 3.6 · Local mode
+# MobilePilot 3.7 · Ollama on Android
 
-Local is the default. Select apps, enable accessibility, grant microphone access and start. Android on-device speech tries English (India), then English (US) if unavailable. Use Type if your device lacks the service or language pack. Sessions last nine minutes. Mute, Stop and × remain available.
+The default mode uses a separate trusted local Ollama process. Install Termux from F-Droid. In Termux run:
+
+```sh
+pkg update
+pkg install ollama
+OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=4096 OLLAMA_NUM_PARALLEL=1 ollama serve
+```
+
+In a second Termux session run `ollama pull qwen3-vl:2b` and verify with `ollama list`. Leave the server running. Only use your own trusted server as the loopback port is unauthenticated. Select Ollama in MobilePilot. Try asking what is on an authorized app screen. Stats counts planner calls. Test without network after the download. The phone may suspend Termux or lack RAM. No device benchmarks yet. No API key or cloud fallback. Local mode below remains available separately.
+
+## Rules-only mode
+
+Select Local for rules only. Select apps, enable accessibility, grant microphone access and start. Android on-device speech tries English (India), then English (US) if unavailable. Use Type if your device lacks the service or language pack. Sessions last nine minutes. Mute, Stop and × remain available.
 
 Local mode skips screenshots and cloud requests. It uses rules and accessible controls. Try Open Clock, Go back, Open Blinkit and search for Dairy Milk, or Type hello in a focused field. Entering a query does not guarantee results. Open the intended conversation before sending. Online apps still need connectivity. No general-purpose offline vision model is bundled. Test offline with Clock in airplane mode, then check Stats for zero planner calls.
 

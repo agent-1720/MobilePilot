@@ -5,6 +5,8 @@ import static com.mobilepilot.agent.UniversalActions.obj;
 
 /** Provider-specific wire format only. Action validation stays on the phone. */
 final class VisionProtocol {
+    static final String OLLAMA="http://127.0.0.1:11434/v1/chat/completions";
+    static final String LOCAL_MODEL="qwen3-vl:2b";
     static final String GROQ="https://api.groq.com/openai/v1/chat/completions";
     static final String GROQ_MODEL="qwen/qwen3.8-27b";
     static final String QWEN="qwen/qwen3-vl-8b-instruct";
@@ -16,7 +18,7 @@ final class VisionProtocol {
             if(GROQ_MODEL.equals(model))return obj("model",model,"stream",true,"reasoning_effort","none",
                 "temperature",0.1,"max_completion_tokens",400,"messages",new JSONArray()
                     .put(obj("role","system","content",system)).put(obj("role","user","content",parts)));
-            return obj("model",QWEN,"stream",true,"temperature",0.1,"max_tokens",460,
+            return obj("model",LOCAL_MODEL.equals(model)?LOCAL_MODEL:QWEN,"stream",true,"temperature",0.1,"max_tokens",460,
                 "messages",new JSONArray().put(obj("role","system","content",system))
                     .put(obj("role","user","content",parts)));
         }

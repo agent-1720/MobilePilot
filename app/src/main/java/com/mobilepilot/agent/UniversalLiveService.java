@@ -20,7 +20,7 @@ public class UniversalLiveService extends Service {
  static UniversalLiveService instance;
  static final String MODEL="gemini-3.8-live";
  final Handler h=new Handler(Looper.getMainLooper());
- final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local;
+ final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local,ollama;
  final LocalVoice offline=new LocalVoice(this);
  final GroqVoice voice=new GroqVoice(this);
  volatile boolean running,connected;
@@ -38,7 +38,7 @@ public class UniversalLiveService extends Service {
  if(i==null||!"start".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
  if(running)return START_NOT_STICKY;
  key=i.getStringExtra("api_key");i.removeExtra("api_key");freefallMode=i.getBooleanExtra("freefall",true);
- local=i.getBooleanExtra("local",false);groq=!local&&i.getBooleanExtra("groq",false);if(local||groq)freefallMode=true;
+ ollama=i.getBooleanExtra("ollama",false);local=ollama||i.getBooleanExtra("local",false);groq=!local&&i.getBooleanExtra("groq",false);if(local||groq)freefallMode=true;
  ArrayList<String> apps=i.getStringArrayListExtra("scope");
  if((!local&&(key==null||key.trim().isEmpty()))||apps==null||apps.isEmpty()||PilotService.instance==null||Build.VERSION.SDK_INT<34||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
  for(String p:apps)if(!PilotService.blocked(p)&&!p.equals(getPackageName()))scope.add(p);
@@ -49,11 +49,16 @@ public class UniversalLiveService extends Service {
  preferences=UniversalActions.clean(i.getStringExtra("prefs")==null?"":i.getStringExtra("prefs"),300);
  NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("universal","MobilePilot live audio and screen",NotificationManager.IMPORTANCE_LOW));
  PendingIntent stop=PendingIntent.getService(this,3,new Intent(this,UniversalLiveService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
- startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
+ startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(ollama?"Local Ollama · task screens and commands":local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
  instance=this;running=true;deadline=SystemClock.elapsedRealtime()+9*60*1000;
  if(!overlay()){stopSelf();return START_NOT_STICKY;}
  say("Connecting live AI…");h.postDelayed(()->stopSelf(),9*60*1000);
- if(local){key=null;connected=true;say("Local · ready");offline.restart();return START_NOT_STICKY;}
+ if(local){
+    key=null;
+    if(ollama)client=new OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .readTimeout(75,TimeUnit.SECONDS).build();
+    connected=true;say(ollama?"Ollama mode · on device":"Local · ready");offline.restart();return START_NOT_STICKY;}
  if(groq){
     key=null;
     client=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
@@ -204,5 +209,5 @@ public class UniversalLiveService extends Service {
     if(r!=null&&r.optString("id").startsWith("freefall-"))planner.result(results);
     else session.result(results);
  }
- @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if(groq&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if((groq||ollama)&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }

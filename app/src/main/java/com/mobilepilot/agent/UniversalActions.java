@@ -116,7 +116,7 @@ final class UniversalActions {
     PowerManager pm=v.getSystemService(PowerManager.class);
     return pm!=null&&(pm.isPowerSaveMode()||pm.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE);
  }
- boolean canCapture(){return !v.local&&!closed&&v.active()&&!v.editing()&&(!v.freefallMode||v.planner.active());}
+ boolean canCapture(){return (!v.local||v.ollama)&&!closed&&v.active()&&!v.editing()&&(!v.freefallMode||v.planner.active());}
  void startFrames(){refresh();}
  void scheduleCapture(){
     v.h.removeCallbacks(frameLoop);
@@ -165,7 +165,7 @@ final class UniversalActions {
                 if(closed)return;stats.capture(System.nanoTime()-requested);long encodeStart=System.nanoTime();
                 hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
                 if(hw==null||Math.abs(hw.getWidth()/(double)hw.getHeight()-b.width()/(double)b.height())>.035)return;
-                int width=Math.min(768,hw.getWidth());
+                int width=Math.min(v.ollama?448:768,hw.getWidth());
                 copy=scaler.resize(hw,width,Math.max(1,hw.getHeight()*width/hw.getWidth()),gpu);
                 Bitmap thumb=Bitmap.createScaledBitmap(copy,32,64,true);
                 f.pixels=new int[32*64];thumb.getPixels(f.pixels,0,32,0,0,32,64);

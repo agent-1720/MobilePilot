@@ -32,6 +32,10 @@ public class ProtocolChecks {
         try{unsafe.command();throw new AssertionError("Executed stacked actions");}catch(IOException good){count++;}
         try{new VisionProtocol(true).accept(choice("press #3","length"));throw new AssertionError("length");}catch(IOException good){count++;}
         try{new VisionProtocol(true).accept(obj("error","quota"));throw new AssertionError("error");}catch(IOException good){count++;}
+        JSONObject local=VisionProtocol.payload(true,VisionProtocol.LOCAL_MODEL,"rules","goal","jpeg");
+        expect(local.optString("model").equals("qwen3-vl:2b"),"Local vision model");
+        expect(VisionProtocol.OLLAMA.equals("http://127.0.0.1:11434/v1/chat/completions"),"Loopback only");
+        expect(local.optJSONArray("messages").optJSONObject(1).optJSONArray("content").optJSONObject(1).optJSONObject("image_url").optString("url").equals("data:image/jpeg;base64,jpeg"),"Local image");
         JSONObject groq=VisionProtocol.payload(true,VisionProtocol.GROQ_MODEL,"rules","goal","XYZ");
         expect(groq.optString("model").equals("qwen/qwen3.8-27b"),"Groq model");
         expect(groq.optString("reasoning_effort").equals("none"),"Instruct mode");

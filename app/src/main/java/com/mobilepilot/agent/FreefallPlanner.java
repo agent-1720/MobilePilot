@@ -117,7 +117,7 @@ final class FreefallPlanner {
  void plan(int retries){
  if(goal.isEmpty()||!v.active())return;if(!active()||turn>=22){finish("Stopped · task limit reached");return;}if(busy||waitingAction)return;
  if(advanceText())return;
- if(v.local){
+ if(v.local&&!v.ollama){
     finish(textIntent.kind==TextIntent.Kind.SEARCH?"Open the search field and repeat the query":
         textIntent.kind==TextIntent.Kind.SEND?"Open the intended chat and repeat the message":
         "No matching local control · try a visible button name");
@@ -127,7 +127,7 @@ final class FreefallPlanner {
  if(budget.cooldown(now)>0){finish("AI provider rate limited · try in "+((budget.cooldown(now)+999)/1000)+"s or check quota. Local commands still work.");return;}
  if(budget.spacing(now)>0){schedule(budget.spacing(now));return;}
  JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;
- if(v.groq&&f!=null)screen=compact(f);
+ if((v.ollama||v.groq)&&f!=null)screen=compact(f);
  // An authorized app may be launched without screen input, but no other screen actions.
  if(f==null&&retries<11&&(a.root()!=null||!history.isEmpty())){
     a.refresh();int token=generation;v.h.postDelayed(()->{if(token==generation)plan(retries+1);},110);return;
@@ -138,25 +138,26 @@ final class FreefallPlanner {
  v.say("● Planning · step "+turn);query(PLANNER,GRAMMAR,context,f,false);
  }
  void query(String model,String system,String text,UniversalActions.Frame f,boolean verify){
- if(v.local||key==null||!active()){finish("Agent unavailable");return;}
+ if((!v.ollama&&(v.local||key==null))||!active()){finish("Agent unavailable");return;}
  long now=SystemClock.elapsedRealtime();
  if(budget.cooldown(now)>0){finish("AI provider rate limited · check quota; local tasks still work");return;}
  if(budget.spacing(now)>0){int generationNow=generation;v.h.postDelayed(()->{if(generationNow==generation&&active()){if(verify)verify(summary);else schedule(0);}},budget.spacing(now));return;}
  if(f!=null&&(a.observed!=f||!a.pkg(a.root()).equals(f.pkg))){schedule(400);return;}
  budget.requested(now);remoteRequests++;int token=generation;busy=true;verifying=verify;
- boolean qwen=v.groq||routerKey!=null;
- String provider=v.groq?"Groq Qwen":qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";
+ boolean qwen=v.ollama||v.groq||routerKey!=null;
+ String provider=v.ollama?"Ollama":v.groq?"Groq Qwen":qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";
  v.say(provider+(verify?" · checking result":" · step "+turn));
- JSONObject body=VisionProtocol.payload(qwen,v.groq?VisionProtocol.GROQ_MODEL:model,system,text,f==null?null:f.jpeg);
+ JSONObject body=VisionProtocol.payload(qwen,v.ollama?VisionProtocol.LOCAL_MODEL:v.groq?VisionProtocol.GROQ_MODEL:model,system,text,f==null?null:f.jpeg);
  Request.Builder builder=new Request.Builder();
- if(v.groq)builder.url(VisionProtocol.GROQ).header("Authorization","Bearer "+key);
+ if(v.ollama)builder.url(VisionProtocol.OLLAMA);
+ else if(v.groq)builder.url(VisionProtocol.GROQ).header("Authorization","Bearer "+key);
  else if(qwen)builder.url(VisionProtocol.OPENROUTER).header("Authorization","Bearer "+routerKey);
  else builder.url("https://generativelanguage.googleapis.com/v1beta/models/"+model+":streamGenerateContent?alt=sse").header("x-goog-api-key",key);
  Request request=builder.post(RequestBody.create(body.toString(),MediaType.get("application/json"))).build();
- call=v.client.newBuilder().followRedirects(false).callTimeout(18,java.util.concurrent.TimeUnit.SECONDS).build().newCall(request);
+ call=v.client.newBuilder().followRedirects(false).callTimeout(v.ollama?75:18,java.util.concurrent.TimeUnit.SECONDS).build().newCall(request);
  call.enqueue(new Callback(){
     public void onFailure(Call c,IOException e){
-        v.h.post(()->{if(token==generation)finish(provider+" · connection failed");});
+        v.h.post(()->{if(token==generation)finish(v.ollama?"Ollama unavailable or timed out · check ollama serve":provider+" · connection failed");});
     }
     public void onResponse(Call c,Response res){
         try(Response response=res){
@@ -164,6 +165,7 @@ final class FreefallPlanner {
                 int code=response.code();
                 String retry=response.header("Retry-After","");
                 v.h.post(()->{
+                    if(v.ollama){if(token==generation)finish(code==404?"Run ollama pull qwen3-vl:2b":"Ollama HTTP "+code);return;}
                     if(code==429){rateLimits++;budget.limited(SystemClock.elapsedRealtime(),retry);}
                     if(token==generation)finish(provider+" · HTTP "+code+
                     (code==429?" · quota/rate limit. Local tasks still work; wait "+((budget.cooldown(SystemClock.elapsedRealtime())+999)/1000)+"s or check usage":code==401||code==403?" · check API access":code==402?" · check credits":""));
@@ -184,7 +186,14 @@ final class FreefallPlanner {
             v.h.post(()->{
                 if(token!=generation||!active())return;
                 busy=false;call=null;
-                if(verify)decision(command);else apply(command,f);
+                if(verify)decision(command);
+                else if(v.ollama&&f!=null&&SystemClock.elapsedRealtime()-f.time>14000){
+                    UniversalActions.Frame fresh=a.localScreen();
+                    if(fresh==null||!fresh.pkg.equals(f.pkg)||!fresh.bounds.equals(f.bounds)||fresh.stamp()!=f.stamp()){
+                        finish("Screen changed while Ollama was thinking · repeat command");return;
+                    }
+                    a.observed=fresh;apply(command,fresh);
+                }else apply(command,f);
             });
         }catch(Exception e){
             v.h.post(()->{
@@ -236,7 +245,7 @@ final class FreefallPlanner {
  schedule(0);}
  void verify(String proposed){if(textIntent.kind==TextIntent.Kind.SEND&&!a.sent){finish("Message was not sent; check the conversation");return;}verify(proposed,0);}
  void verify(String proposed,int attempt){summary=proposed;JSONObject screen=a.screen();UniversalActions.Frame f=screen.optBoolean("ok")?a.observed:null;
- if(v.groq&&f!=null)screen=compact(f);if(f==null){
+ if((v.ollama||v.groq)&&f!=null)screen=compact(f);if(f==null){
     if(attempt<9&&active()){
         a.refresh();int t=generation;v.h.postDelayed(()->{if(t==generation&&active())verify(proposed,attempt+1);},115);
     }else finish("Could not verify: "+proposed);
