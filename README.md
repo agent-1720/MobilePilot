@@ -1,4 +1,4 @@
-# MobilePilot 3.3 • Android voice and screen control
+# MobilePilot 3.4 • Android voice and screen control
 
 This research build uses Android accessibility and the Gemini API to operate apps you select. The live agent needs **Android 14 or later**, a Gemini API key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
 
@@ -6,17 +6,21 @@ This research build uses Android accessibility and the Gemini API to operate app
 
 1. Open [Android builds](https://github.com/agent-1720/MobilePilot/actions/workflows/build.yml?query=branch%3Amobilepilot-live-android) while signed into GitHub. Choose the latest successful run on the mobilepilot-live-android branch. Download MobilePilot-APK from Artifacts. Extract the ZIP and install app-debug.apk. A debug APK from a different build machine may have a different signing key.
 2. Open MobilePilot and enter your Gemini API key. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
-3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Live + Flash** uses your existing Gemini key.
+3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Flash · on demand** uses your existing Gemini key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
 
-## Search, typing and messaging (3.3)
+## Search, typing and messaging (3.4)
 
-Select the target app before starting. Try **Search for travel reels on Instagram**, **Type Hello there!** in a focused or unique text field, **Send Hello there! in this chat**, or **Send Hello there! to Raju on WhatsApp**. The local text engine preserves the supplied payload, tries Android accessibility text entry, verifies the field contents, and uses Android's accessibility input connection as a fallback only when the focused editor is empty. Search submission uses the editor's advertised Search action, never a generic Enter key. If the app has live results, entering the query may be sufficient.
+Select the target app before starting. **Open Blinkit and search for dairymilk** and **Search for Dairy Milk on Blinkit** resolve the app by its installed display name. The local agent attempts launch, search-control navigation and verified typing before using any vision planner request. Search spelling comparisons tolerate space and capitalization changes, but the original spoken query is dispatched; messages still require exact text. If a custom search widget exposes no usable controls, visual reasoning may still be required. Try **Search for travel reels on Instagram**, **Type Hello there!** in a focused or unique text field, **Send Hello there! in this chat**, or **Send Hello there! to Raju on WhatsApp**. The local text engine preserves the supplied payload, tries Android accessibility text entry, verifies the field contents, and uses Android's accessibility input connection as a fallback only when the focused editor is empty. Search submission uses the editor's advertised Search action, never a generic Enter key. If the app has live results, entering the query may be sufficient.
 
 Explicit send is currently limited to recognized chat composers in Instagram and WhatsApp, with one matching Send control and the exact requested text. A named recipient also needs a matching conversation header. An existing different draft is preserved. One dispatch is allowed per task; delivery is not verified. No per-message confirmation is required, but an unsupported or ambiguous target stops. Select and use a test account first. Chat screens can be analyzed by the configured AI provider during explicit text tasks; avoid private conversations. Passwords, payment screens, attachments and other restricted actions remain blocked.
 
-The 3.3 regression suite covers intent parsing and policy decisions; real keyboard/recipient matching and latency require Android device testing.
+The 3.4 regression suite covers intent parsing and policy decisions; real keyboard/recipient matching and latency require Android device testing.
+
+## API quota handling
+
+On-demand mode is the default. Local actions do not require a vision planner request, though voice still requires the Google transcription service. Remote planning requests are spaced at least 1.2 seconds apart. HTTP 429 pauses new planner requests for the provider-supplied numeric Retry-After duration or 60 seconds if unavailable; there is no automatic retry of a failed task. Stats shows session planner request and 429 counts. A provider daily quota, audio quota, or billing limit cannot be bypassed by this app.
 
 ## Performance and acceleration
 

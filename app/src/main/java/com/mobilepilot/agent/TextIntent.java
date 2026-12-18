@@ -16,13 +16,26 @@ final class TextIntent {
         if(s.length()>=2&&((s.startsWith("\"")&&s.endsWith("\""))||(s.startsWith("“")&&s.endsWith("”"))||(s.startsWith("'")&&s.endsWith("'"))))return s.substring(1,s.length()-1);
         return s;
     }
-    static TextIntent parse(String raw){
+    static TextIntent parse(String raw){return parse(raw,java.util.Collections.emptyList());}
+    static TextIntent parse(String raw,java.util.Collection<String> authorizedNames){
         String q=raw.trim().replaceFirst("(?i)^(?:(?:hey )?mobile ?pilot[ ,]+|please\\s+|(?:can|could|would) you\\s+)+","");
         String app="";
+        // Resolve app suffixes against actual selected app display names. Longest
+        // wins, so "Play Store" takes precedence over a shorter overlapping name.
+        String longest="";
+        for(String name:authorizedNames){
+            if(name==null||name.isBlank())continue;
+            Matcher actual=Pattern.compile("(?i)\\s+(?:on|in)\\s+"+Pattern.quote(name.trim())+"(?: app)?[.!?]?$").matcher(q);
+            if(actual.find()&&name.length()>longest.length())longest=name;
+        }
+        if(!longest.isEmpty()){
+            Matcher actual=Pattern.compile("(?i)\\s+(?:on|in)\\s+"+Pattern.quote(longest.trim())+"(?: app)?[.!?]?$").matcher(q);
+            if(actual.find()){app=Commands.clean(longest);q=q.substring(0,actual.start());}
+        }
         Matcher tail=Pattern.compile("(?i)\\s+(?:on|in)\\s+(WhatsApp|Instagram|Telegram|Signal|YouTube|Chrome|Google|Gmail|Maps|Play Store|Facebook)(?: app)?\\.?$").matcher(q);
-        if(tail.find()){app=tail.group(1).toLowerCase(Locale.ROOT);q=q.substring(0,tail.start());}
-        Matcher lead=Pattern.compile("(?i)^open (WhatsApp|Instagram|Telegram|Signal|YouTube|Chrome|Google|Gmail|Maps|Play Store|Facebook)(?: app)?\\s+(?:and|then)\\s+").matcher(q);
-        if(lead.find()){String named=lead.group(1).toLowerCase(Locale.ROOT);if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(lead.end());}
+        if(tail.find()){String named=Commands.clean(tail.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(0,tail.start());}
+        Matcher lead=Pattern.compile("(?i)^(?:open|launch|go to) (?:the )?(.+?)(?: app)?(?:\\s*,\\s*|\\s+(?:and then|and|then)\\s+|\\s+)(?=(?:search|look up|find|type|enter|write|fill in|input|insert|draft|send|message|text)\\b)").matcher(q);
+        if(lead.find()){String named=Commands.clean(lead.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(lead.end());}
         Matcher m=Pattern.compile("(?is)^(?:send (?:a )?message to|message|text) (.+?) (?:saying|with text|that says|:) (.+)$").matcher(q);
         if(m.matches())return create(Kind.SEND,m.group(2),m.group(1),app);
         m=Pattern.compile("(?is)^send (?:a message saying |message saying |(?:a )?message |(?:a )?text )?(.+?) to (.+)$").matcher(q);
@@ -38,6 +51,7 @@ final class TextIntent {
     static TextIntent create(Kind k,String b,String r,String a){
         boolean quoted=b.startsWith("\"")&&b.endsWith("\"")||b.startsWith("“")&&b.endsWith("”");
         b=unquote(b);r=unquote(r);
+        if(k==Kind.SEARCH&&!quoted)b=b.replaceFirst("[.!?]+$","").trim();
         if(k==Kind.SEND&&!quoted&&b.matches("(?is).*(?: and then | then send | then delete | then pay ).*"))return NONE;
         if(b.isBlank()||b.length()>300||r.length()>100)return NONE;
         // Avoid interpreting non-text send requests as a literal message.
@@ -57,9 +71,12 @@ final class TextIntent {
             ||app.equals("play store")&&pkg.equals("com.android.vending")
             ||app.equals("facebook")&&pkg.equals("com.facebook.katana");
     }
+    // Speech recognition and the model may disagree about capitalization/spaces.
+    // Only search queries permit equivalent spelling; execution uses the user's own query.
+    static String searchKey(String s){return ScreenRules.norm(s).replace(" ","");}
     boolean allows(String value,boolean search){
         if(kind==Kind.NONE||value.isEmpty())return false;
-        if(search)return kind==Kind.SEARCH&&body.equals(value)||kind==Kind.SEND&&!recipient.isEmpty()&&recipient.equals(value)
+        if(search)return kind==Kind.SEARCH&&searchKey(body).equals(searchKey(value))&&!searchKey(body).isEmpty()||kind==Kind.SEND&&!recipient.isEmpty()&&recipient.equals(value)
             ||kind==Kind.DRAFT&&body.equals(value);
         return kind!=Kind.SEARCH&&body.equals(value);
     }

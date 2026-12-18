@@ -76,7 +76,7 @@ public final class EngineChecks {
         TextIntent search=TextIntent.parse("Search for MobilePilot on YouTube");
         expect(search.kind==TextIntent.Kind.SEARCH&&search.body.equals("MobilePilot")&&search.matchesApp("com.google.android.youtube"),"Search exact query and app");
         expect(!search.allows("MobilePilot",false),"Search cannot fill unrelated fields");
-        expect(!search.allows("mobilepilot",true),"Preserve exact user text");
+        expect(search.allows("mobilepilot",true),"Search capitalization tolerance; dispatch original query");
         TextIntent send=TextIntent.parse("Open WhatsApp and send message to Raju saying Hello there!");
         expect(send.kind==TextIntent.Kind.SEND&&send.recipient.equals("Raju")&&send.body.equals("Hello there!"),"Named send parsed");
         expect(send.matchesApp("com.whatsapp")&&!send.matchesApp("com.instagram.android"),"Explicit send app bound");
@@ -93,6 +93,30 @@ public final class EngineChecks {
         expect(!TextIntent.composer("com.android.chrome","input","Message"),"No arbitrary app send");
         expect(!ScreenRules.allowed("send hello","Send","",false),"Generic taps still cannot send");
         expect(TextIntent.parse("type తెలుగు").allows("తెలుగు",false),"Unicode payload preserved");
+        TextIntent blinkit=TextIntent.parse("Open Blinkit and search for dairymilk.");
+        expect(blinkit.kind==TextIntent.Kind.SEARCH&&blinkit.app.equals("blinkit")&&blinkit.body.equals("dairymilk"),"Arbitrary app compound query");
+        expect(blinkit.allows("Dairy Milk",true)&&!blinkit.allows("Dairy Milk chocolate",true),"Equivalent query only");
+        expect(!blinkit.allows("dairymilk",false),"Never put query in unrelated edit field");
+        TextIntent store=TextIntent.parse("Launch Big Basket app then search for apples");
+        expect(store.kind==TextIntent.Kind.SEARCH&&store.app.equals("big basket")&&store.body.equals("apples"),"Multiword app");
+        expect(TextIntent.parse("open Notepad and type Hello!").body.equals("Hello!"),"Generic app draft preserves punctuation");
+        expect(TextIntent.parse("open Blinkit and buy milk").kind==TextIntent.Kind.NONE,"No purchasing intent");
+        expect(SearchPolicy.field("","Search for products","",false),"Search hint");
+        expect(SearchPolicy.field("","","com.example:id/search_input",false),"Search resource");
+        expect(SearchPolicy.field("","","",true),"Advertised IME search");
+        expect(!SearchPolicy.field("Address","","",false),"No address as search");
+        expect(SearchPolicy.control("Search for milk","")>0,"Search placeholder");
+        expect(SearchPolicy.control("Search results","")==0,"Results not a search control");
+        expect(SearchPolicy.control("Search payment","")==0,"Sensitive control");
+        CloudBudget cloud=new CloudBudget();
+        cloud.requested(1000);expect(cloud.spacing(1500)==700,"Provider pacing");
+        cloud.limited(2000,"120");expect(cloud.cooldown(3000)==119000,"Respect retry-after");
+        expect(cloud.cooldown(122000)==0,"Cooldown expires");
+        cloud.limited(130000,"");expect(cloud.cooldown(130000)==60000,"Default cooldown");
+        TextIntent suffix=TextIntent.parse("Search for Dairy Milk on Blinkit",List.of("Blinkit","WhatsApp"));
+        expect(suffix.kind==TextIntent.Kind.SEARCH&&suffix.app.equals("blinkit")&&suffix.body.equals("Dairy Milk"),"Dynamic installed app suffix");
+        expect(TextIntent.parse("Open Blinkit, search for milk").body.equals("milk"),"Speech punctuation");
+        expect(TextIntent.parse("Open Blinkit search for milk").body.equals("milk"),"No conjunction needed");
         System.out.println(count+" general control checks passed");
     }
 }

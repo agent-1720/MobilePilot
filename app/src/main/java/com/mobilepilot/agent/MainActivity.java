@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
  void text(LinearLayout l,String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(0xff17243a);l.addView(t);}
  void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);}
  @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(32,72,32,32);l.setBackgroundColor(0xfff5f7fa);scroll.addView(l);setContentView(scroll);
- text(l,"MobilePilot",36);text(l,"3.3 · Search, type and message",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
+ text(l,"MobilePilot",36);text(l,"3.4 · Local search and quota handling",18);text(l,"Choose your apps once per session. Ask for the whole task. No per-app training needed.",16);
  status=new TextView(this);status.setTextSize(16);l.addView(status);
  key=new EditText(this);key.setHint("Gemini API key");key.setInputType(129);key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setTextColor(0xff142033);l.addView(key);
  loadApps();button(l,"Enable device control",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
  mode=new Spinner(this);
  mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
     "Gemini 3.8 Live + Flash","Gemini 3.8 Flash · on demand","Qwen3-VL 8B · OpenRouter"}));
- l.addView(mode);
+ l.addView(mode);mode.setSelection(1);
  routerKey=new EditText(this);routerKey.setHint("OpenRouter API key for Qwen");routerKey.setInputType(129);
  routerKey.setSaveEnabled(false);routerKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
  routerKey.setVisibility(View.GONE);l.addView(routerKey);
@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     public void onItemSelected(AdapterView<?> parent,View item,int position,long id){
         routerKey.setVisibility(position==2?View.VISIBLE:View.GONE);
         description.setText(position==2?"Gemini transcribes your voice. OpenRouter and its Qwen provider receive task screens and text. Both keys are needed.":
-            position==1?"Gemini transcribes speech and analyzes selected app images during tasks.":
+            position==1?"Gemini transcribes speech. Local controls run first; AI images are sent only when reasoning is needed.":
             "Gemini receives voice and a continuous stream of selected app images. Flash can continue interrupted tasks.");
     }
  });

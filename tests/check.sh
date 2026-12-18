@@ -9,7 +9,7 @@ java -cp "$out" com.mobilepilot.agent.FlowChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/turns" "$src/LiveSession.java" "$src/Commands.java" "$src/TurnGate.java" "$src/VisionProtocol.java" tests/turns/*.java
 java -cp "$out/turns" com.mobilepilot.agent.SessionChecks
 java -cp "$out/turns" com.mobilepilot.agent.ProtocolChecks
-java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/engine" "$src/ScreenFlow.java" "$src/ScreenRules.java" "$src/TextIntent.java" "$src/Commands.java" tests/engine/*.java
+java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/engine" "$src/ScreenFlow.java" "$src/ScreenRules.java" "$src/TextIntent.java" "$src/SearchPolicy.java" "$src/CloudBudget.java" "$src/Commands.java" tests/engine/*.java
 java -cp "$out/engine" com.mobilepilot.agent.EngineChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/perf" "$src/CapturePolicy.java" "$src/PerformanceStats.java" tests/perf/*.java
 java -cp "$out/perf" com.mobilepilot.agent.PerformanceChecks

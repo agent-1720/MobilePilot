@@ -84,7 +84,7 @@ public class UniversalLiveService extends Service {
         header.addView(state,new LinearLayout.LayoutParams(0,-2,1));
         mute=control("Mute",0xffccddff,()->changeMute(!muted));header.addView(mute);
         header.addView(control("Type",0xffccddff,()->edit(true)));
-        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary())));
+        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits)));
         header.addView(control("Stop",0xffffa7a7,()->session.interrupt(muted?"Paused":"Stopped · listening")));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);header.addView(end);
@@ -174,7 +174,7 @@ public class UniversalLiveService extends Service {
  @Override public void onMessage(WebSocket ws,String raw){try{JSONObject m=new JSONObject(raw);if(m.has("setupComplete")){connected=true;ready.countDown();h.post(()->{if(active()){say(planner.routerKey!=null?"Listening · Qwen3-VL":freefallMode?"Listening · Gemini Flash":"Listening · Gemini Live");actions.startFrames();}});return;}if(m.has("error")){ready.countDown();fail("Live AI setup rejected. Check model access.");return;}h.post(()->session.receive(m));}catch(JSONException ignored){}}
  @Override public void onMessage(WebSocket ws,ByteString bytes){onMessage(ws,bytes.utf8());}
  @Override public void onClosing(WebSocket ws,int code,String reason){connected=false;ready.countDown();ws.close(1000,null);fail("Live AI closed ("+code+")");}
- @Override public void onFailure(WebSocket ws,Throwable t,Response r){connected=false;ready.countDown();fail("Live AI connection failed"+(r==null?"":" · HTTP "+r.code()));}});
+ @Override public void onFailure(WebSocket ws,Throwable t,Response r){connected=false;ready.countDown();fail(r!=null&&r.code()==429?"Voice API rate limited · check Google API quota, then restart":"Live AI connection failed"+(r==null?"":" · HTTP "+r.code()));}});
  if(!ready.await(20,TimeUnit.SECONDS)||!active()){fail("Live AI unavailable. Check key, model and network.");return;}
  int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);if(min<=0)throw new IOException("Audio format");
  record=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));if(record.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Audio init");mic=record;if(!active())return;
