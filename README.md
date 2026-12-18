@@ -1,6 +1,16 @@
-# MobilePilot 3.7 · Ollama on Android
+# MobilePilot 4.0 · Native offline Android control
 
-The default mode uses a separate trusted local Ollama process. Install Termux from F-Droid. In Termux run:
+On Android 14 or newer enable device control, choose allowed apps, keep Native offline selected and start a session. Use Type if on-device speech is unavailable. Stop cancels pending actions and × ends the session. Close any existing Termux Ollama server separately.
+
+Try “Open Blinkit and search for Dairy Milk”. Text entry needs an accessible editable field. Try “Read screen” in a selected app for a single local Latin-script OCR scan. Results are shown in the overlay. Restricted or changing windows can block results.
+
+Optional reasoning uses the Android gemma3-1b-it-int4.task from https://huggingface.co/litert-community/Gemma3-1B-IT. Import only trusted weights. The model is copied into private storage. Clearing app data removes it along with settings. An unmatched request can ask Gemma about visible UI labels or suggest one navigation button. Native validation checks the node before tapping. Model responses cannot directly type or send. A changed screen alone does not prove completion.
+
+Heavy work is skipped on battery saver, moderate thermal status or low available RAM. Stop and timeout invalidate results. An in-flight native inference may continue until it returns. No device speed or battery figures are implied by the JVM tests.
+
+## Optional legacy Ollama mode
+
+Only for users choosing this separate mode, install Termux from F-Droid and run the following commands.
 
 ```sh
 pkg update
