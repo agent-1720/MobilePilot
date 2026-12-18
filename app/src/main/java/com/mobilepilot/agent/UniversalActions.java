@@ -106,11 +106,12 @@ final class UniversalActions {
     long now=SystemClock.elapsedRealtime();
     v.h.postDelayed(frameLoop,clock.due(now,hot(),demand)-now);
  }
- final Runnable frameLoop=()->{
+ final Runnable frameLoop=this::frameTick;
+ void frameTick(){
     if(!canCapture())return;
     if(pointed!=null&&node(pointed,pointedId)==null){unpoint();v.say("Target moved · point again");}
     if(!captureBusy)capture();
- };
+ }
  void refresh(){demand=true;scheduleCapture();}
  void captureDone(){captureBusy=false;scheduleCapture();}
  void waitForUi(Runnable task,int fallbackMs){
