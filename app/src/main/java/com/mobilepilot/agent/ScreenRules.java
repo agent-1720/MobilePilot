@@ -36,6 +36,9 @@ final class ScreenRules {
         if(restricted(label+" "+id)||name.isEmpty())return false;
         if(name.matches("(like|unlike|liked|heart)( this)?( reel| post| photo| video)?( [0-9].*)?"))return false;
         if(name.matches("ok|yes|allow|deny|continue|accept|submit|done|post|join"))return false;
+        boolean tab=norm(label+" "+id).matches(".*\\b(tab|tabs|navigation|nav|bottom bar)\\b.*");
+        if(toggle&&tab&&mentions(goal,name)&&norm(goal).matches(".*\\b(open|view|go to|select|choose|switch to|show|take me to)\\b.*"))
+            return !CHANGES.matcher(name).matches();
         if(toggle||CHANGES.matcher(name).matches()){
             return mentions(goal,name)&&norm(goal).matches(".*\\b(tap|press|click|switch|toggle|turn|enable|disable|save|start|create|apply|add|download|cancel)\\b.*");
         }

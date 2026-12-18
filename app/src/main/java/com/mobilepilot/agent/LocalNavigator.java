@@ -29,7 +29,7 @@ final class LocalNavigator {
         for(UniversalActions.Node n:f.nodes){
             JSONObject j=n.json;
             items.add(new ScreenFlow.Item(n.index,j.optString("label"),j.optString("resource"),
-                n.actionable,j.optBoolean("selected"),n.toggle));
+                n.actionable,j.optBoolean("selected"),n.toggle,n.owner));
         }
         return new ScreenFlow.Screen(f.pkg,f.stamp(),items);
     }

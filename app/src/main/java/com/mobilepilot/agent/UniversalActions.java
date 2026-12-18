@@ -51,11 +51,11 @@ final class UniversalActions {
  boolean sensitive(AccessibilityNodeInfo n,int depth,int[] budget){if(n==null)return false;if(depth>40||--budget[0]<0)return true;if(n.isPassword())return true;String id=resource(n).toLowerCase(Locale.ROOT);if(id.matches(".*(password|otp_input|pin_input|payment|checkout|direct_thread|message_composer|message_input|conversation_contact_name|inbox_thread).*"))return true;if(n.isVisibleToUser()){String s=norm(label(n));if(s.matches(".*(enter password|verification code|one time password|enter pin|card number|security code|recovery phrase|transfer money|confirm purchase|sign in to|log in to).*"))return true;}for(int i=0;i<n.getChildCount();i++)if(sensitive(n.getChild(i),depth+1,budget))return true;return false;}
  AccessibilityNodeInfo root(){PilotService p=PilotService.instance;if(!v.active()||p==null)return null;AccessibilityNodeInfo r=p.getRootInActiveWindow();String pkg=pkg(r);if(r==null||!v.scope.contains(pkg)||PilotService.blocked(pkg)||sensitive(r,0,new int[]{1800}))return null;return r;}
  Rect bounds(AccessibilityNodeInfo r){if(r==null)return null;AccessibilityWindowInfo w=r.getWindow();if(w==null||w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)return null;Rect b=new Rect();w.getBoundsInScreen(b);return b.isEmpty()?null:b;}
- static class Node {int index;String sig;JSONObject json;Rect box;boolean actionable,toggle,checked,selected;Node(int i,AccessibilityNodeInfo n,Rect screen){index=i;sig=signature(n);Rect b=new Rect();n.getBoundsInScreen(b);box=b;
+ static class Node {int index,owner;String sig;JSONObject json;Rect box;boolean actionable,toggle,checked,selected;Node(int i,AccessibilityNodeInfo n,Rect screen,int parent){index=i;sig=signature(n);Rect b=new Rect();n.getBoundsInScreen(b);box=b;
  toggle=n.isCheckable();checked=n.isChecked();selected=n.isSelected();
- AccessibilityNodeInfo parent=n;
- for(int depth=0;depth<4&&parent!=null;depth++,parent=parent.getParent())if(parent.isClickable()){actionable=true;break;}
- json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",n.isClickable(),"editable",n.isEditable(),"scrollable",n.isScrollable(),"selected",n.isSelected(),"checked",n.isChecked(),"hint",clean(str(n.getHintText()),70),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
+ owner=n.isClickable()?index:parent;
+ actionable=owner>=0;
+ json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",actionable,"editable",n.isEditable(),"scrollable",n.isScrollable(),"selected",n.isSelected(),"checked",n.isChecked(),"hint",clean(str(n.getHintText()),70),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
  static class Frame {int id,window;String pkg;Rect bounds;long time;String jpeg;int[] pixels;ArrayList<Node> nodes=new ArrayList<>();Frame(int id,AccessibilityNodeInfo r,Rect b){this.id=id;window=r.getWindowId();pkg=str(r.getPackageName());bounds=new Rect(b);time=SystemClock.elapsedRealtime();}
  long stamp(){
     long result=31L*window+pkg.hashCode();
@@ -63,7 +63,23 @@ final class UniversalActions {
     return result;
  }}
  int frameNumber=0;
- void gather(AccessibilityNodeInfo n,Frame f,int depth){if(n==null||depth>32||f.nodes.size()>=140)return;Rect b=new Rect();n.getBoundsInScreen(b);if(n.isVisibleToUser()&&n.isEnabled()&&f.pkg.equals(str(n.getPackageName()))&&!n.isPassword()&&!b.isEmpty()&&Rect.intersects(b,f.bounds)&&(n.isClickable()||n.isEditable()||n.isScrollable()||!label(n).isEmpty()))f.nodes.add(new Node(f.nodes.size(),n,f.bounds));for(int i=0;i<n.getChildCount();i++)gather(n.getChild(i),f,depth+1);}
+ void gather(AccessibilityNodeInfo n,Frame f,int depth){gather(n,f,depth,-1,0);}
+ // Carry the nearest clickable ancestor through the traversal. Avoid up to four
+ // extra cross-process lookups per visible label and preserve the hit target.
+ private void gather(AccessibilityNodeInfo n,Frame f,int depth,int ancestor,int distance){
+    if(n==null||depth>32||f.nodes.size()>=140)return;
+    if(distance>3)ancestor=-1;
+    Rect b=new Rect();n.getBoundsInScreen(b);
+    boolean eligible=n.isVisibleToUser()&&n.isEnabled()&&f.pkg.equals(pkg(n))
+        &&!n.isPassword()&&!b.isEmpty()&&Rect.intersects(b,f.bounds);
+    if(eligible&&(n.isClickable()||n.isEditable()||n.isScrollable()||!label(n).isEmpty())){
+        Node item=new Node(f.nodes.size(),n,f.bounds,ancestor);
+        f.nodes.add(item);
+        if(n.isClickable()){ancestor=item.index;distance=0;}
+    }else if(!eligible)ancestor=-1;
+    for(int i=0;i<n.getChildCount()&&f.nodes.size()<140;i++)
+        gather(n.getChild(i),f,depth+1,ancestor,distance+1);
+ }
  private final java.util.concurrent.ExecutorService images=java.util.concurrent.Executors.newSingleThreadExecutor();
  long lastVideo, lastCapture;
  int revision;
@@ -289,7 +305,8 @@ final class UniversalActions {
         Rect hit=new Rect();n.getBoundsInScreen(hit);
         if(!f.bounds.contains(hit.centerX(),hit.centerY()))return false;
         if(!label(n).trim().isEmpty()&&!ScreenRules.allowed(goal,label(n),resource(n),n.isCheckable()))return false;
-        if(n.isCheckable()&&!ScreenRules.mentions(goal,target))return false;
+        if(n.isCheckable()&&!ScreenRules.allowed(goal,target,resource(n),true))return false;
+        if(original.owner<0||!signature(n).equals(f.nodes.get(original.owner).sig))return false;
         if(i>0&&(hit.height()>.6*f.bounds.height()||!Rect.intersects(hit,original.box)))return false;
         if(!allowOnce(f,"tap|"+original.sig))return false;
         return click(n);
@@ -342,9 +359,9 @@ final class UniversalActions {
             answer(fc,status(false,"Restricted control at that point"));return;}
         if(!n.actionable||s.isEmpty())continue;
         if(ScreenRules.key(s).equals(ScreenRules.key(prediction))){
-            if(hit!=null&&!hit.box.equals(n.box)){answer(fc,status(false,"Overlapping targets"));return;}
+            if(hit!=null&&hit.owner!=n.owner){answer(fc,status(false,"Overlapping targets"));return;}
             hit=n;
-        }else if(n.box.height()<f.bounds.height()/4&&n.json.optBoolean("clickable")){
+        }else if(n.box.height()<f.bounds.height()/4&&n.owner==n.index){
             answer(fc,status(false,"Screen label differs. Find the visible node."));return;
         }
     }

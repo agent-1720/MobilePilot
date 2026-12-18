@@ -72,7 +72,7 @@ final class FreefallPlanner {
  v.say("● Planning · step "+turn);query(PLANNER,GRAMMAR,context,f,false);
  }
  void query(String model,String system,String text,UniversalActions.Frame f,boolean verify){
- if(key==null||!active()){finish("Agent unavailable");return;}if(f!=null&&(a.root()==null||a.observed!=f||!a.pkg(a.root()).equals(f.pkg))){schedule(400);return;}
+ if(key==null||!active()){finish("Agent unavailable");return;}if(f!=null&&(a.observed!=f||!a.pkg(a.root()).equals(f.pkg))){schedule(400);return;}
  int token=generation;busy=true;verifying=verify;
  boolean qwen=routerKey!=null;
  String provider=qwen?"Qwen3-VL":verify?"Flash Lite":"Gemini Flash";

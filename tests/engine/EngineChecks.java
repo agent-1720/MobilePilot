@@ -65,6 +65,14 @@ public final class EngineChecks {
         expect(!ScreenRules.acceptsText("type Blue Sky","other text",false),"No screen-injected text");
         expect(ScreenRules.acceptsText("find mangoes","mangoes",true),"Requested search");
         expect(!ScreenRules.acceptsText("show apples","apples",false),"No implicit typing in non-search field");
+        Item parent=button(0,"Timer");
+        Item child=new Item(1,"Timer","",true,false,false,0);
+        Item distinct=new Item(2,"Timer","",true,false,false,2);
+        expect(new ScreenFlow("tap timer").next(screen(1,parent,child),"",0).kind==TAP,"Parent and text are a single target");
+        expect(new ScreenFlow("tap timer").next(screen(1,parent,child,distinct),"",0).kind==STOP,"Different controls still ambiguous");
+        expect(ScreenRules.allowed("go to timer","Timer, tab 2 of 4","clock:id/nav_timer",true),"Checkable navigation tab");
+        expect(!ScreenRules.allowed("go to timer","Timer","clock:id/switch",true),"Do not change a setting to navigate");
+        expect(!ScreenRules.allowed("open timer","Timer","clock:id/allow_access",true),"Restricted parent");
         System.out.println(count+" general control checks passed");
     }
 }

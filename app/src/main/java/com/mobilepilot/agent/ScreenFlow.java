@@ -9,10 +9,13 @@ import java.util.regex.*;
  */
 final class ScreenFlow {
     static final class Item {
-        final int id; final String label,resource;
+        final int id,owner; final String label,resource;
         final boolean enabled,selected,toggle;
         Item(int id,String label,String resource,boolean enabled,boolean selected,boolean toggle){
-            this.id=id;this.label=label;this.resource=resource;
+            this(id,label,resource,enabled,selected,toggle,id);
+        }
+        Item(int id,String label,String resource,boolean enabled,boolean selected,boolean toggle,int owner){
+            this.owner=owner;this.id=id;this.label=label;this.resource=resource;
             this.enabled=enabled;this.selected=selected;this.toggle=toggle;
         }
     }
@@ -93,7 +96,7 @@ final class ScreenFlow {
                 key.equals("open "+target)||key.equals("view "+target)?2:
                 key.isEmpty()&&ScreenRules.resourceName(item.resource).equals(target)?1:0;
             if(score>high){high=score;count=1;best=item;}
-            else if(score==high&&score>0)count++;
+            else if(score==high&&score>0&&best!=null&&best.owner!=item.owner)count++;
         }
         if(count>1)return result(Kind.STOP,"More than one visible "+target+". Stopped.");
         if(best==null){

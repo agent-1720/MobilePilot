@@ -265,13 +265,4 @@ final class DirectControls {
     if(q.matches("(tap|press|click) .+"))return exactTap(root,list,q);
     return false;
  }
- boolean canAutoTap(AccessibilityNodeInfo n,UniversalActions.Frame f,String goal){
-    if(goal==null||goal.isEmpty()||!f.pkg.equals(a.pkg(n))||!n.isEnabled()||!n.isVisibleToUser()||n.isEditable()||n.isCheckable())return false;
-    if(a.forbiddenLabel(UniversalActions.label(n)+" "+id(n)))return false;
-    String q=Commands.clean(goal);
-    if(Commands.point(q))return false;
-    if(matches(n,"(follow|following|unfollow|save|saved|like|unlike|liked)( button)?"))return false;
-    return (Commands.navigationLabel(desc(n))||Commands.navigationLabel(text(n))||valid(n)&&readOnlyNode(n))
-        &&(Commands.here(q)||q.matches(".*\\b(open|go|show|view|tap|press|click|search|find|read|look|take|explain|next|previous)\\b.*"));
- }
 }
