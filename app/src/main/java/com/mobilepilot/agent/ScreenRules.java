@@ -45,9 +45,8 @@ final class ScreenRules {
         return true;
     }
     static boolean acceptsText(String goal,String text,boolean search){
-        String g=norm(goal),t=norm(text);
-        if(t.isEmpty()||text.length()>300||!mentions(goal,text))return false;
-        return search||g.matches(".*\\b(type|enter|write|fill|input|put|insert|draft)\\b.*");
+        TextIntent intent=TextIntent.parse(goal);
+        return intent.allows(text,search);
     }
     static String resourceName(String id){
         String tail=id.substring(id.lastIndexOf('/')+1);

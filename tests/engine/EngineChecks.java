@@ -73,6 +73,26 @@ public final class EngineChecks {
         expect(ScreenRules.allowed("go to timer","Timer, tab 2 of 4","clock:id/nav_timer",true),"Checkable navigation tab");
         expect(!ScreenRules.allowed("go to timer","Timer","clock:id/switch",true),"Do not change a setting to navigate");
         expect(!ScreenRules.allowed("open timer","Timer","clock:id/allow_access",true),"Restricted parent");
+        TextIntent search=TextIntent.parse("Search for MobilePilot on YouTube");
+        expect(search.kind==TextIntent.Kind.SEARCH&&search.body.equals("MobilePilot")&&search.matchesApp("com.google.android.youtube"),"Search exact query and app");
+        expect(!search.allows("MobilePilot",false),"Search cannot fill unrelated fields");
+        expect(!search.allows("mobilepilot",true),"Preserve exact user text");
+        TextIntent send=TextIntent.parse("Open WhatsApp and send message to Raju saying Hello there!");
+        expect(send.kind==TextIntent.Kind.SEND&&send.recipient.equals("Raju")&&send.body.equals("Hello there!"),"Named send parsed");
+        expect(send.matchesApp("com.whatsapp")&&!send.matchesApp("com.instagram.android"),"Explicit send app bound");
+        expect(send.allows("Raju",true)&&!send.allows("Hello there!",true),"Search named recipient, not message");
+        expect(send.allows("Hello there!",false)&&!send.allows("Raju",false),"Exact message only");
+        expect(TextIntent.parse("send Hello in this chat").recipient.isEmpty(),"Current conversation");
+        expect(TextIntent.parse("type Hello").kind==TextIntent.Kind.DRAFT,"Draft only");
+        expect(TextIntent.parse("do not send hello").kind==TextIntent.Kind.NONE,"Negated request");
+        expect(TextIntent.parse("send a photo to Raju").kind==TextIntent.Kind.NONE,"No attachments");
+        expect(TextIntent.parse("send money to Raju").kind==TextIntent.Kind.NONE,"No payments");
+        expect(TextIntent.parse("send Hello then send Bye").kind==TextIntent.Kind.NONE,"No compound sends");
+        expect(TextIntent.sendButton("Send message","")&&!TextIntent.sendButton("Send money","send"),"Only message button label");
+        expect(TextIntent.composer("com.whatsapp","com.whatsapp:id/entry","Message"),"WhatsApp editor");
+        expect(!TextIntent.composer("com.android.chrome","input","Message"),"No arbitrary app send");
+        expect(!ScreenRules.allowed("send hello","Send","",false),"Generic taps still cannot send");
+        expect(TextIntent.parse("type తెలుగు").allows("తెలుగు",false),"Unicode payload preserved");
         System.out.println(count+" general control checks passed");
     }
 }

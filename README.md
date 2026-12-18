@@ -1,4 +1,4 @@
-# MobilePilot 3.2 • Android voice and screen control
+# MobilePilot 3.3 • Android voice and screen control
 
 This research build uses Android accessibility and the Gemini API to operate apps you select. The live agent needs **Android 14 or later**, a Gemini API key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
 
@@ -9,6 +9,14 @@ This research build uses Android accessibility and the Gemini API to operate app
 3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Live + Flash** uses your existing Gemini key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
+
+## Search, typing and messaging (3.3)
+
+Select the target app before starting. Try **Search for travel reels on Instagram**, **Type Hello there!** in a focused or unique text field, **Send Hello there! in this chat**, or **Send Hello there! to Raju on WhatsApp**. The local text engine preserves the supplied payload, tries Android accessibility text entry, verifies the field contents, and uses Android's accessibility input connection as a fallback only when the focused editor is empty. Search submission uses the editor's advertised Search action, never a generic Enter key. If the app has live results, entering the query may be sufficient.
+
+Explicit send is currently limited to recognized chat composers in Instagram and WhatsApp, with one matching Send control and the exact requested text. A named recipient also needs a matching conversation header. An existing different draft is preserved. One dispatch is allowed per task; delivery is not verified. No per-message confirmation is required, but an unsupported or ambiguous target stops. Select and use a test account first. Chat screens can be analyzed by the configured AI provider during explicit text tasks; avoid private conversations. Passwords, payment screens, attachments and other restricted actions remain blocked.
+
+The 3.3 regression suite covers intent parsing and policy decisions; real keyboard/recipient matching and latency require Android device testing.
 
 ## Performance and acceleration
 

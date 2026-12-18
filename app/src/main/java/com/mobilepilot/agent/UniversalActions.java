@@ -48,16 +48,34 @@ final class UniversalActions {
  static String resource(AccessibilityNodeInfo n){return str(n.getViewIdResourceName());}
  static String signature(AccessibilityNodeInfo n){Rect b=new Rect();n.getBoundsInScreen(b);return resource(n)+"|"+str(n.getClassName())+"|"+label(n)+"|"+b.flattenToString();}
  String pkg(AccessibilityNodeInfo r){return r==null?"":str(r.getPackageName());}
- private static final java.util.regex.Pattern SENSITIVE_ID=java.util.regex.Pattern.compile(".*(password|otp_input|pin_input|payment|checkout|direct_thread|message_composer|message_input|conversation_contact_name|inbox_thread).*");
+ private static final java.util.regex.Pattern SENSITIVE_ID=java.util.regex.Pattern.compile(".*(password|otp_input|pin_input|payment|checkout).*");
  private static final java.util.regex.Pattern SENSITIVE_LABEL=java.util.regex.Pattern.compile(".*(enter password|verification code|one time password|enter pin|card number|security code|recovery phrase|transfer money|confirm purchase|sign in to|log in to).*");
- boolean sensitive(AccessibilityNodeInfo n,int depth,int[] budget){if(n==null)return false;if(depth>40||--budget[0]<0)return true;if(n.isPassword())return true;String id=resource(n).toLowerCase(Locale.ROOT);if(SENSITIVE_ID.matcher(id).matches())return true;if(n.isVisibleToUser()){String s=norm(label(n));if(SENSITIVE_LABEL.matcher(s).matches())return true;}for(int i=0;i<n.getChildCount();i++)if(sensitive(n.getChild(i),depth+1,budget))return true;return false;}
- AccessibilityNodeInfo root(){PilotService p=PilotService.instance;if(!v.active()||p==null)return null;AccessibilityNodeInfo r=p.getRootInActiveWindow();String pkg=pkg(r);if(r==null||!v.scope.contains(pkg)||PilotService.blocked(pkg)||sensitive(r,0,new int[]{1800}))return null;return r;}
+ boolean sensitive(AccessibilityNodeInfo n,int depth,int[] budget){if(n==null)return false;if(depth>40||--budget[0]<0)return true;if(n.isPassword())return true;String id=resource(n).toLowerCase(Locale.ROOT);if(SENSITIVE_ID.matcher(id).matches())return true;if((pkg(n).equals("com.whatsapp")||pkg(n).equals("com.whatsapp.w4b")||pkg(n).equals("com.instagram.android"))&&TextIntent.chatResource(id)&&!(v.planner.active()&&TextIntent.chatTask(v.planner.goal)))return true;if(n.isVisibleToUser()){String s=norm(label(n));if(SENSITIVE_LABEL.matcher(s).matches())return true;}for(int i=0;i<n.getChildCount();i++)if(sensitive(n.getChild(i),depth+1,budget))return true;return false;}
+ AccessibilityNodeInfo root(){
+    PilotService p=PilotService.instance;if(!v.active()||p==null)return null;
+    AccessibilityNodeInfo r=p.getRootInActiveWindow();
+    // A visible keyboard can temporarily own the active window. Only recover the
+    // single focused application window, never a background or system window.
+    if(r!=null&&r.getWindow()!=null&&r.getWindow().getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){
+        AccessibilityNodeInfo candidate=null;
+        for(AccessibilityWindowInfo w:p.getWindows()){
+            if(w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION||!w.isFocused()&&!w.isActive())continue;
+            if(candidate!=null)return null;
+            candidate=w.getRoot();
+        }
+        r=candidate;
+    }
+    String pkg=pkg(r);
+    if(r==null||!v.scope.contains(pkg)||PilotService.blocked(pkg)||sensitive(r,0,new int[]{1800}))return null;
+    return r;
+ }
+
  Rect bounds(AccessibilityNodeInfo r){if(r==null)return null;AccessibilityWindowInfo w=r.getWindow();if(w==null||w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)return null;Rect b=new Rect();w.getBoundsInScreen(b);return b.isEmpty()?null:b;}
  static class Node {int index,owner;String sig;JSONObject json;Rect box;boolean actionable,toggle,checked,selected;Node(int i,AccessibilityNodeInfo n,Rect screen,int parent){index=i;sig=signature(n);Rect b=new Rect();n.getBoundsInScreen(b);box=b;
  toggle=n.isCheckable();checked=n.isChecked();selected=n.isSelected();
  owner=n.isClickable()?index:parent;
  actionable=owner>=0;
- json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",actionable,"editable",n.isEditable(),"scrollable",n.isScrollable(),"selected",n.isSelected(),"checked",n.isChecked(),"hint",clean(str(n.getHintText()),70),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
+ json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",actionable,"editable",n.isEditable(),"focused",n.isFocused(),"text",n.isEditable()&&!n.isShowingHintText()?clean(str(n.getText()),300):"","scrollable",n.isScrollable(),"selected",n.isSelected(),"checked",n.isChecked(),"hint",clean(str(n.getHintText()),70),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
  static class Frame {int id,window;String pkg;Rect bounds;long time;String jpeg;int[] pixels;ArrayList<Node> nodes=new ArrayList<>();Frame(int id,AccessibilityNodeInfo r,Rect b){this.id=id;window=r.getWindowId();pkg=str(r.getPackageName());bounds=new Rect(b);time=SystemClock.elapsedRealtime();}
  long stamp(){
     long result=31L*window+pkg.hashCode();
@@ -262,7 +280,7 @@ final class UniversalActions {
     if(pointed==null)v.say("Can’t mark this control");
     return true;
  }
- void interrupt(){clearUiWait();epoch++;speechUntil=0;stopScroll();if(pointed==null)clearMarker();executing=false;observed=null;previousAction="";}
+ void interrupt(){clearUiWait();epoch++;speechUntil=0;stopScroll();if(pointed==null)clearMarker();executing=false;observed=null;latest=null;previousAction="";sent=false;}
  void shutdown(){closed=true;interrupt();unpoint();images.execute(scaler::close);images.shutdown();v.h.removeCallbacks(frameLoop);latest=null;handled.clear();}
  void mark(int x,int y){clearMarker();try{PilotService p=PilotService.instance;View dot=new View(p);android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(0x3374e0aa);d.setStroke(3,0xff40e69e);d.setShape(android.graphics.drawable.GradientDrawable.OVAL);dot.setBackground(d);int size=v.dp(44);
  if(pointed!=null&&Commands.clean(v.planner.goal.isEmpty()?v.planner.previousGoal:v.planner.goal).contains("arrow")){
@@ -292,7 +310,142 @@ final class UniversalActions {
  Frame checked(JSONObject a){Frame f=observed;AccessibilityNodeInfo r=root();if(f==null||r==null||a.optInt("frame_id",-1)!=f.id||r.getWindowId()!=f.window||!f.pkg.equals(pkg(r))||!f.bounds.equals(bounds(r))||SystemClock.elapsedRealtime()-f.time>(v.freefallMode?15000:8000))return null;return f;}
  void find(AccessibilityNodeInfo n,String sig,List<AccessibilityNodeInfo> out,int depth){if(n==null||depth>35||out.size()>1)return;if(n.isVisibleToUser()&&n.isEnabled()&&!n.isPassword()&&v.scope.contains(pkg(n))&&signature(n).equals(sig))out.add(n);for(int i=0;i<n.getChildCount();i++)find(n.getChild(i),sig,out,depth+1);}
  AccessibilityNodeInfo node(Frame f,int id){if(id<0||id>=f.nodes.size())return null;AccessibilityNodeInfo r=root();if(r==null||r.getWindowId()!=f.window||!f.pkg.equals(pkg(r)))return null;ArrayList<AccessibilityNodeInfo> m=new ArrayList<>();find(r,f.nodes.get(id).sig,m,0);return m.size()==1&&f.pkg.equals(pkg(m.get(0)))?m.get(0):null;}
- boolean searchField(AccessibilityNodeInfo n){return n.isEditable()&&(norm(label(n)+" "+str(n.getHintText())).contains("search")||resource(n).toLowerCase(Locale.ROOT).contains("search"));}
+ boolean searchField(AccessibilityNodeInfo n){return n.isEditable()&&(norm(label(n)+" "+str(n.getHintText())).matches(".*\\b(search|find|look up)\\b.*")||resource(n).toLowerCase(Locale.ROOT).matches(".*(search|query).*")||editorAction(n)==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);}
+ int editorAction(AccessibilityNodeInfo n){
+    if(Build.VERSION.SDK_INT<33||!n.isFocused())return -1;
+    try{
+        android.accessibilityservice.InputMethod ime=PilotService.instance.getInputMethod();
+        android.view.inputmethod.EditorInfo e=ime==null?null:ime.getCurrentInputEditorInfo();
+        return e!=null&&pkg(n).equals(e.packageName)?e.imeOptions&android.view.inputmethod.EditorInfo.IME_MASK_ACTION:-1;
+    }catch(Exception ignored){return -1;}
+ }
+ boolean textSafe(AccessibilityNodeInfo n){
+    if(n==null||!n.isEditable()||n.isPassword()||!n.isEnabled()||!n.isVisibleToUser())return false;
+    int input=n.getInputType(),cls=input&android.text.InputType.TYPE_MASK_CLASS,var=input&android.text.InputType.TYPE_MASK_VARIATION;
+    if(cls==android.text.InputType.TYPE_CLASS_NUMBER&&var==android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        ||cls==android.text.InputType.TYPE_CLASS_TEXT&&(var==android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            ||var==android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD||var==android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))return false;
+    String field=ScreenRules.norm(resource(n)+" "+str(n.getHintText())+" "+str(n.getContentDescription()));
+    return !field.matches(".*\\b(password|passcode|otp|pin|payment|checkout|credit card|security code|verification code|cvv|card number|recovery phrase)\\b.*");
+ }
+ String entered(AccessibilityNodeInfo n){return n.isShowingHintText()?"":str(n.getText());}
+ AccessibilityNodeInfo currentField(Frame f,AccessibilityNodeInfo old){
+    AccessibilityNodeInfo r=root();if(r==null||r.getWindowId()!=f.window||!f.pkg.equals(pkg(r)))return null;
+    if(old.refresh()&&textSafe(old)&&old.getWindowId()==f.window&&f.pkg.equals(pkg(old)))return old;
+    return null;
+ }
+ void writeText(JSONObject fc,Frame f,AccessibilityNodeInfo n,String text){
+    if(text.equals(entered(n))){textComplete(fc,n,text);return;}
+    int token=epoch;
+    lastPhoneAction=SystemClock.uptimeMillis();
+    n.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+    if(!n.isFocused()&&n.isClickable())n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text);
+    n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
+    observed=null;latest=null;revision++;
+    v.h.postDelayed(()->{
+        if(token!=epoch||!permitted())return;
+        AccessibilityNodeInfo field=currentField(f,n);
+        if(field==null){answer(fc,status(false,"Text field changed; recheck screen"));return;}
+        if(text.equals(entered(field))){textComplete(fc,field,text);return;}
+        // Only use IME fallback for a visibly empty, currently focused editor.
+        // Never append to an existing draft or retry an uncertain write.
+        if(Build.VERSION.SDK_INT>=33&&entered(field).isEmpty()&&field.isFocused()){
+            try{
+                android.accessibilityservice.InputMethod ime=PilotService.instance.getInputMethod();
+                android.view.inputmethod.EditorInfo e=ime==null?null:ime.getCurrentInputEditorInfo();
+                int variation=e==null?0:e.inputType&android.text.InputType.TYPE_MASK_VARIATION;
+                int cls=e==null?0:e.inputType&android.text.InputType.TYPE_MASK_CLASS;
+                if(e!=null&&e.packageName.equals(f.pkg)&&cls==android.text.InputType.TYPE_CLASS_TEXT
+                    &&variation!=android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    &&variation!=android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    &&variation!=android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    &&ime.getCurrentInputConnection()!=null){
+                    lastPhoneAction=SystemClock.uptimeMillis();
+                    ime.getCurrentInputConnection().commitText(text,1,null);
+                    v.h.postDelayed(()->{if(token!=epoch||!permitted())return;AccessibilityNodeInfo fresh=currentField(f,n);
+                        boolean ok=fresh!=null&&text.equals(entered(fresh));if(ok)textComplete(fc,fresh,text);else after(fc,false,"Could not verify text entry");},250);
+                    return;
+                }
+            }catch(Exception ignored){}
+        }
+        after(fc,false,"Could not verify text entry");
+    },220);
+ }
+ void textComplete(JSONObject fc,AccessibilityNodeInfo field,String text){
+    TextIntent intent=TextIntent.parse(v.planner.goal);
+    if(intent.kind==TextIntent.Kind.SEARCH&&intent.body.equals(text)&&searchField(field)
+        &&field.isFocused()&&editorAction(field)==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){
+        try{
+            android.accessibilityservice.InputMethod ime=PilotService.instance.getInputMethod();
+            if(ime!=null&&ime.getCurrentInputConnection()!=null){
+                lastPhoneAction=SystemClock.uptimeMillis();
+                ime.getCurrentInputConnection().performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+                after(fc,true,"Search query entered; search action dispatched");return;
+            }
+        }catch(Exception ignored){}
+    }
+    after(fc,true,"Entered requested text");
+ }
+ boolean sent;
+ boolean composer(AccessibilityNodeInfo n){return textSafe(n)&&TextIntent.composer(pkg(n),resource(n),str(n.getHintText()).isEmpty()&&n.isShowingHintText()?str(n.getText()):str(n.getHintText()));}
+ boolean recipientVisible(Frame f,TextIntent intent){
+    if(intent.recipient.isEmpty())return true;
+    int matches=0;
+    for(Node item:f.nodes){
+        if(item.box.centerY()>f.bounds.top+f.bounds.height()/4)continue;
+        if(!TextIntent.header(item.json.optString("resource")))continue;
+        if(ScreenRules.norm(item.json.optString("label")).equals(ScreenRules.norm(intent.recipient)))matches++;
+    }
+    return matches==1;
+ }
+ boolean sendMessage(Frame f,int id,TextIntent intent){
+    if(sent||intent.kind!=TextIntent.Kind.SEND||!intent.matchesApp(f.pkg))return false;
+    Frame fresh=localScreen();
+    if(fresh==null||fresh.window!=f.window||!f.pkg.equals(fresh.pkg)||!recipientVisible(fresh,intent))return false;
+    AccessibilityNodeInfo target=node(f,id);
+    if(target==null||!target.isClickable()||!TextIntent.sendButton(label(target),resource(target)))return false;
+    int composers=0,buttons=0;Rect message=null;
+    for(Node item:fresh.nodes){
+        if(item.json.optBoolean("editable")){
+            AccessibilityNodeInfo ed=node(fresh,item.index);
+            if(composer(ed)){composers++;if(intent.body.equals(entered(ed)))message=item.box;}
+        }
+        if(item.json.optBoolean("clickable")&&TextIntent.sendButton(item.json.optString("label"),item.json.optString("resource")))buttons++;
+    }
+    Rect hit=new Rect();target.getBoundsInScreen(hit);
+    if(composers!=1||buttons!=1||message==null||Math.abs(hit.centerY()-message.centerY())>Math.max(message.height(),hit.height())*2
+        ||hit.centerX()<message.centerX()||!f.bounds.contains(hit.centerX(),hit.centerY()))return false;
+    // Latch before dispatch, including uncertain failures. Never automatically retry.
+    sent=true;lastPhoneAction=SystemClock.uptimeMillis();
+    return target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+ }
+ boolean localText(){
+    TextIntent intent=TextIntent.parse(v.planner.goal);
+    if(intent.kind==TextIntent.Kind.NONE)return false;
+    Frame f=localScreen();if(f==null||!intent.matchesApp(f.pkg))return false;
+    int id=-1,focused=-1,sendId=-1;
+    for(Node item:f.nodes){
+        if(item.json.optBoolean("clickable")&&TextIntent.sendButton(item.json.optString("label"),item.json.optString("resource")))sendId=sendId==-1?item.index:-2;
+        if(!item.json.optBoolean("editable"))continue;
+        AccessibilityNodeInfo n=node(f,item.index);if(!textSafe(n))continue;
+        boolean search=searchField(n);
+        if(intent.kind==TextIntent.Kind.SEARCH&&!search||intent.kind==TextIntent.Kind.SEND&&(!composer(n)||!recipientVisible(f,intent)))continue;
+        if(intent.kind==TextIntent.Kind.DRAFT&&!n.isFocused()&&f.nodes.stream().anyMatch(x->x.json.optBoolean("focused")&&x.json.optBoolean("editable")))continue;
+        if(n.isFocused())focused=focused==-1?item.index:-2;
+        id=id==-1?item.index:-2;
+    }
+    if(focused>=0)id=focused;
+    if(id<0)return false;
+    AccessibilityNodeInfo n=node(f,id);if(n==null)return false;
+    observed=f;
+    if(intent.kind==TextIntent.Kind.SEND&&intent.body.equals(entered(n))){
+        if(sendId<0)return false;
+        v.planner.dispatch("tap_node",obj("frame_id",f.id,"node_id",sendId));return true;
+    }
+    v.planner.dispatch("type_text",obj("frame_id",f.id,"node_id",id,"text",intent.body));return true;
+ }
+
  boolean forbiddenLabel(String s){return ScreenRules.restricted(s);}
  long lastPhoneAction=-1;
  void userEvent(AccessibilityEvent event){
@@ -470,7 +623,12 @@ final class UniversalActions {
  if(name.equals("point_node")||name.equals("tap_node")||name.equals("type_text")){
     int id=a.optInt("node_id",-1);AccessibilityNodeInfo n=node(f,id);
     if(n==null){answer(fc,status(false,"Target moved. Read screen again"));return;}
-    if(forbiddenLabel(label(n)+" "+resource(n))){answer(fc,status(false,"Restricted target"));return;}
+    TextIntent intent=TextIntent.parse(v.planner.goal);
+    if(name.equals("tap_node")&&TextIntent.sendButton(label(n),resource(n))){
+        boolean ok=sendMessage(f,id,intent);
+        after(fc,ok,ok?"Message send dispatched":"Send unavailable or recipient/message not verified");return;
+    }
+    if(!name.equals("type_text")&&forbiddenLabel(label(n)+" "+resource(n))){answer(fc,status(false,"Restricted target"));return;}
     if(name.equals("point_node")){
         highlight(f,id);answer(fc,status(pointed==f,pointed==f?"Pointed":"Control moved"));return;
     }
@@ -480,15 +638,14 @@ final class UniversalActions {
         after(fc,true,"Tapped "+clean(actionLabel(n),60));return;
     }
     String text=a.optString("text");
-    if(!n.isEditable()||n.isPassword()||!ScreenRules.acceptsText(v.planner.goal,text,searchField(n))){
+    boolean search=searchField(n);
+    if(!textSafe(n)||!intent.matchesApp(f.pkg)||!intent.allows(text,search)
+        ||intent.kind==TextIntent.Kind.SEND&&!search&&(!composer(n)||!recipientVisible(f,intent))){
         answer(fc,status(false,"Restricted or unrequested text"));return;
     }
-    if(text.equals(str(n.getText()))){answer(fc,status(true,"Field already contains requested text"));return;}
+    if(intent.kind==TextIntent.Kind.SEND&&!search&&!entered(n).isEmpty()&&!entered(n).equals(text)){answer(fc,status(false,"Existing draft differs; clear it first"));return;}
     if(!allowOnce(f,"type|"+signature(n))){answer(fc,status(false,"Already tried this field"));return;}
-    Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text);
-    lastPhoneAction=SystemClock.uptimeMillis();
-    boolean ok=n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
-    after(fc,ok,ok?"Entered requested text":"Field rejected text");return;
+    writeText(fc,f,n,text);return;
  }
  int x=a.optInt("x",-1),y=a.optInt("y",-1);String label=a.optString("label","");
  if(x<15||x>985||y<15||y>985||label.isEmpty()||forbiddenLabel(label)){
