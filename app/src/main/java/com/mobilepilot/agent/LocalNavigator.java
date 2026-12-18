@@ -21,7 +21,7 @@ final class LocalNavigator {
         return owns;
     }
     private void again(int delay){
-        v.h.postDelayed(()->{if(generation==planner.generation&&planner.active())advance();},delay);
+        a.waitForUi(()->{a.clearUiWait();if(generation==planner.generation&&planner.active())advance();},delay);
     }
     private ScreenFlow.Screen describe(UniversalActions.Frame f){
         if(f==null)return null;

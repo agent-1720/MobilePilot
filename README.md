@@ -1,4 +1,4 @@
-# MobilePilot 3.1 • Android voice and screen control
+# MobilePilot 3.2 • Android voice and screen control
 
 This research build uses Android accessibility and the Gemini API to operate apps you select. The live agent needs **Android 14 or later**, a Gemini API key with model access, and an Internet connection. Use a test account and non-sensitive screens while evaluating it.
 
@@ -9,6 +9,16 @@ This research build uses Android accessibility and the Gemini API to operate app
 3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The default **Gemini 3.8 Live + Flash** uses your existing Gemini key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
 5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
+
+## Performance and acceleration
+
+GPU screen resizing is enabled by default. The app uses Android HardwareRenderer and RenderNode to sample the authorized window's hardware bitmap into a smaller ImageReader render target, then encodes the smaller image on its dedicated CPU worker. If the platform rejects a render, the session switches to CPU resizing. Disable the GPU checkbox to compare CPU mode. No root, privileged GPU access, model weights, Vulkan driver changes or Qualcomm NPU SDK are required. Model reasoning still uses the configured remote provider.
+
+Accessibility events wake local navigation and trigger coalesced captures, while a periodic heartbeat covers UI changes without events. One capture can be in flight. In power saver or severe thermal throttling, GPU resizing is paused and capture starts are spaced at least 1.8 seconds apart. The normal minimum interval is 300 ms and live video upload remains capped at one frame per second. Audio chunks are 50 ms; audio, screenshot encoding and provider calls use separate execution paths. All taps still use fresh target checks.
+
+Tap **Stats** on the floating bar to see session averages for UI collection, screenshot callback time, resizing/encoding and click dispatch, as well as GPU/CPU frame counts and image bytes uploaded via the live socket. These are measured on the phone; they do not include network/model reasoning in click or image timings. They are not frame rate or whole-task latency. Results can vary by Android skin and temperature.
+
+See [performance notes](PERFORMANCE.md) for the benchmark method and remaining device validation.
 
 ## How an unfamiliar app works
 

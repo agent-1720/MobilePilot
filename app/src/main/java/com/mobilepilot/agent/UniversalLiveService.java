@@ -42,7 +42,7 @@ public class UniversalLiveService extends Service {
  if(scope.isEmpty()){stopSelf();return START_NOT_STICKY;}planner.start(key);
  String extra=i.getStringExtra("router_key");i.removeExtra("router_key");
  if(freefallMode&&extra!=null&&!extra.isEmpty())planner.routerKey=extra;
- actionDelay=Math.min(1000,Math.max(175,i.getIntExtra("pace",185)));
+ actionDelay=Math.min(1000,Math.max(175,i.getIntExtra("pace",185)));gpuResize=i.getBooleanExtra("gpu_resize",true);
  preferences=UniversalActions.clean(i.getStringExtra("prefs")==null?"":i.getStringExtra("prefs"),300);
  NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("universal","MobilePilot live audio and screen",NotificationManager.IMPORTANCE_LOW));
  PendingIntent stop=PendingIntent.getService(this,3,new Intent(this,UniversalLiveService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -56,6 +56,7 @@ public class UniversalLiveService extends Service {
  final LiveSession session=new LiveSession(this);
  volatile boolean muted;
  int actionDelay=500;
+ boolean gpuResize=true;
  String preferences="";
  WindowManager.LayoutParams panel;
  LinearLayout header,editor;
@@ -83,6 +84,7 @@ public class UniversalLiveService extends Service {
         header.addView(state,new LinearLayout.LayoutParams(0,-2,1));
         mute=control("Mute",0xffccddff,()->changeMute(!muted));header.addView(mute);
         header.addView(control("Type",0xffccddff,()->edit(true)));
+        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary())));
         header.addView(control("Stop",0xffffa7a7,()->session.interrupt(muted?"Paused":"Stopped · listening")));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);header.addView(end);
@@ -178,7 +180,7 @@ public class UniversalLiveService extends Service {
  record=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));if(record.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Audio init");mic=record;if(!active())return;
  if(android.media.audiofx.NoiseSuppressor.isAvailable())try{noise=android.media.audiofx.NoiseSuppressor.create(record.getAudioSessionId());if(noise!=null)noise.setEnabled(true);}catch(Exception ignored){}
  record.startRecording();if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("Audio start");
- byte[] pcm=new byte[3200];while(active()){
+ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);byte[] pcm=new byte[1600];while(active()){
  if(muted){
     record.stop();
     send(UniversalActions.obj("realtimeInput",UniversalActions.obj("audioStreamEnd",true)));
