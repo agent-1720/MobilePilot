@@ -15,7 +15,7 @@ import org.json.*;
 final class UniversalActions {
  final UniversalLiveService v;
  final Set<String> handled=new HashSet<>();
- long speechUntil=0,lastSpeech=0;
+ long speechUntil=0;
  int steps=0,epoch=0,scrollToken=0;
  boolean captureBusy=false,executing=false;
  String scrollPkg="";
@@ -25,9 +25,10 @@ final class UniversalActions {
  UniversalActions(UniversalLiveService v){this.v=v;}
  static JSONObject obj(Object... a){JSONObject o=new JSONObject();try{for(int i=0;i<a.length;i+=2)o.put((String)a[i],a[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return o;}
  static JSONObject param(String type,String desc){return obj("type",type,"description",desc);}
- static JSONObject fn(String name,String desc,JSONObject props,String... req){return obj("name",name,"description",desc,"parameters",obj("type","OBJECT","properties",props,"required",new JSONArray(Arrays.asList(req))));}
+ static JSONObject fn(String name,String desc,JSONObject props,String... req){return obj("name",name,"behavior","BLOCKING","description",desc,"parameters",obj("type","OBJECT","properties",props,"required",new JSONArray(Arrays.asList(req))));}
  static JSONArray declarations(){return new JSONArray()
  .put(fn("get_screen","Get latest selected app, frame ID and visible UI nodes. Call before every tap or text action.",obj()))
+ .put(fn("point_node","Highlight a visible node without clicking it. Ends the task.",obj("frame_id",param("INTEGER","Frame ID"),"node_id",param("INTEGER","Node ID")),"frame_id","node_id"))
  .put(fn("list_apps","List apps authorized for this session.",obj()))
  .put(fn("open_app","Launch a selected app using its exact package from list_apps.",obj("package_name",param("STRING","Exact package name")),"package_name"))
  .put(fn("tap_node","Tap a visible node from the latest get_screen result. Other than known navigation, client may require review.",obj("frame_id",param("INTEGER","Frame ID"),"node_id",param("INTEGER","Node ID")),"frame_id","node_id"))
@@ -51,53 +52,170 @@ final class UniversalActions {
  boolean sensitive(AccessibilityNodeInfo n,int depth,int[] budget){if(n==null)return false;if(depth>40||--budget[0]<0)return true;if(n.isPassword())return true;String id=resource(n).toLowerCase(Locale.ROOT);if(id.matches(".*(password|otp_input|pin_input|payment|checkout|direct_thread|message_composer|message_input|conversation_contact_name|inbox_thread).*"))return true;if(n.isVisibleToUser()){String s=norm(label(n));if(s.matches(".*(enter password|verification code|one time password|enter pin|card number|security code|recovery phrase|transfer money|confirm purchase|sign in to|log in to).*"))return true;}for(int i=0;i<n.getChildCount();i++)if(sensitive(n.getChild(i),depth+1,budget))return true;return false;}
  AccessibilityNodeInfo root(){PilotService p=PilotService.instance;if(!v.active()||p==null)return null;AccessibilityNodeInfo r=p.getRootInActiveWindow();String pkg=pkg(r);if(r==null||!v.scope.contains(pkg)||PilotService.blocked(pkg)||sensitive(r,0,new int[]{1800}))return null;return r;}
  Rect bounds(AccessibilityNodeInfo r){if(r==null)return null;AccessibilityWindowInfo w=r.getWindow();if(w==null||w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)return null;Rect b=new Rect();w.getBoundsInScreen(b);return b.isEmpty()?null:b;}
- static class Node {int index;String sig;JSONObject json;Node(int i,AccessibilityNodeInfo n,Rect screen){index=i;sig=signature(n);Rect b=new Rect();n.getBoundsInScreen(b);json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",n.isClickable(),"editable",n.isEditable(),"scrollable",n.isScrollable(),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
- static class Frame {int id,window;String pkg;Rect bounds;long time,imageTime;String jpeg;int[] pixels;ArrayList<Node> nodes=new ArrayList<>();Frame(int id,AccessibilityNodeInfo r,Rect b){this.id=id;window=r.getWindowId();pkg=str(r.getPackageName());bounds=new Rect(b);time=SystemClock.elapsedRealtime();}}
+ static class Node {int index;String sig;JSONObject json;Node(int i,AccessibilityNodeInfo n,Rect screen){index=i;sig=signature(n);Rect b=new Rect();n.getBoundsInScreen(b);json=obj("id",i,"label",clean(label(n),100),"resource",clean(resource(n),120),"class",clean(str(n.getClassName()),70),"clickable",n.isClickable(),"editable",n.isEditable(),"scrollable",n.isScrollable(),"selected",n.isSelected(),"checked",n.isChecked(),"hint",clean(str(n.getHintText()),70),"x",Math.round(1000f*(b.centerX()-screen.left)/screen.width()),"y",Math.round(1000f*(b.centerY()-screen.top)/screen.height()));}}
+ static class Frame {int id,window;String pkg;Rect bounds;long time;String jpeg;int[] pixels;ArrayList<Node> nodes=new ArrayList<>();Frame(int id,AccessibilityNodeInfo r,Rect b){this.id=id;window=r.getWindowId();pkg=str(r.getPackageName());bounds=new Rect(b);time=SystemClock.elapsedRealtime();}}
  int frameNumber=0;
  void gather(AccessibilityNodeInfo n,Frame f,int depth){if(n==null||depth>32||f.nodes.size()>=140)return;Rect b=new Rect();n.getBoundsInScreen(b);if(n.isVisibleToUser()&&n.isEnabled()&&f.pkg.equals(str(n.getPackageName()))&&!n.isPassword()&&!b.isEmpty()&&Rect.intersects(b,f.bounds)&&(n.isClickable()||n.isEditable()||n.isScrollable()||!label(n).isEmpty()))f.nodes.add(new Node(f.nodes.size(),n,f.bounds));for(int i=0;i<n.getChildCount();i++)gather(n.getChild(i),f,depth+1);}
+ private final java.util.concurrent.ExecutorService images=java.util.concurrent.Executors.newSingleThreadExecutor();
+ long lastVideo, lastCapture;
+ int revision;
  void startFrames(){v.h.post(frameLoop);}
- final Runnable frameLoop=new Runnable(){public void run(){if(!v.active())return;if(!captureBusy&&(!v.freefallMode||v.planner.active()))capture();else if(v.freefallMode&&!v.planner.active())latest=null;v.h.postDelayed(this,900);}};
- void capture(){AccessibilityNodeInfo r=root();Rect b=bounds(r);if(b==null){latest=null;return;}PilotService p=PilotService.instance;if(p==null)return;Frame f=new Frame(++frameNumber,r,b);gather(r,f,0);captureBusy=true;int token=epoch;
- try{p.takeScreenshotOfWindow(f.window,p.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
- public void onFailure(int code){captureBusy=false;latest=null;}
- public void onSuccess(AccessibilityService.ScreenshotResult result){captureBusy=false;android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap copy=null;try{AccessibilityNodeInfo now=root();if(!v.active()||now==null||token!=epoch||now.getWindowId()!=f.window||!f.pkg.equals(pkg(now))||!f.bounds.equals(bounds(now)))return;Bitmap hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());if(hw==null)return;copy=hw.copy(Bitmap.Config.ARGB_8888,false);hw.recycle();if(copy==null||Math.abs(copy.getWidth()/(double)copy.getHeight()-b.width()/(double)b.height())>.035)return;Bitmap thumb=Bitmap.createScaledBitmap(copy,32,64,true);f.pixels=new int[32*64];thumb.getPixels(f.pixels,0,32,0,0,32,64);if(thumb!=copy)thumb.recycle();if(v.freefallMode&&reuseImage(f)){latest=f;return;}int width=Math.min(768,copy.getWidth());Bitmap small=Bitmap.createScaledBitmap(copy,width,Math.max(1,copy.getHeight()*width/copy.getWidth()),true);ByteArrayOutputStream bytes=new ByteArrayOutputStream();small.compress(Bitmap.CompressFormat.JPEG,70,bytes);if(small!=copy)small.recycle();String data=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);f.jpeg=data;f.imageTime=SystemClock.elapsedRealtime();if(v.freefallMode||v.send(obj("realtimeInput",obj("video",obj("mimeType","image/jpeg","data",data))))){latest=f;f.time=SystemClock.elapsedRealtime();}}catch(Exception ignored){latest=null;}finally{if(copy!=null)copy.recycle();buffer.close();}}
- });}catch(Exception e){captureBusy=false;latest=null;}}
- // Freefall-style change gate: refresh the image after a material change or 2 s heartbeat.
- boolean reuseImage(Frame f){Frame prev=latest;if(prev==null||prev.jpeg==null||prev.pixels==null||f.pixels==null||prev.window!=f.window||!prev.pkg.equals(f.pkg)||!prev.bounds.equals(f.bounds)||SystemClock.elapsedRealtime()-prev.imageTime>=2000||prev.nodes.size()!=f.nodes.size())return false;for(int i=0;i<f.nodes.size();i++)if(!prev.nodes.get(i).sig.equals(f.nodes.get(i).sig))return false;long sum=0;for(int i=0;i<f.pixels.length;i++){int p=prev.pixels[i],q=f.pixels[i];sum+=Math.abs(Color.red(p)-Color.red(q))+Math.abs(Color.green(p)-Color.green(q))+Math.abs(Color.blue(p)-Color.blue(q));}if(sum/(3.0*f.pixels.length)>=1.5)return false;f.jpeg=prev.jpeg;f.imageTime=prev.imageTime;f.time=SystemClock.elapsedRealtime();return true;}
- void heard(String text){if(text.trim().isEmpty())return;String q=norm(text);long now=SystemClock.elapsedRealtime();if(q.matches("stop listening|stop mobilepilot")){v.stopSelf();return;}if(q.matches("stop|stop scrolling|stop scroll|cancel|cancel action|cancel task")){interrupt();v.say("● Stopped");return;}if(now-lastSpeech>2000){steps=0;speechUntil=now+45000;}else speechUntil=now+45000;lastSpeech=now;if(pending==null)v.say("● "+clean(text,60));}
- void turnComplete(){speechUntil=0;steps=0;if(pending==null&&scrollPkg.isEmpty())v.say("● Listening · live AI");}
+ final Runnable frameLoop=new Runnable(){public void run(){
+    if(!v.active())return;
+    if(v.freefallMode&&!v.planner.active())latest=null;
+    else if(!captureBusy)capture();
+    v.h.postDelayed(this,1030);
+ }};
+ void refresh(){
+    if(v.active()&&!captureBusy&&SystemClock.elapsedRealtime()-lastCapture>360)capture();
+ }
+ void capture(){
+    AccessibilityNodeInfo r=root();Rect b=bounds(r);
+    if(b==null){latest=null;return;}
+    PilotService p=PilotService.instance;if(p==null)return;
+    Frame f=new Frame(++frameNumber,r,b);
+    gather(r,f,0);captureBusy=true;lastCapture=SystemClock.elapsedRealtime();
+    int token=epoch,version=revision;
+    try{p.takeScreenshotOfWindow(f.window,images,new AccessibilityService.TakeScreenshotCallback(){
+        public void onFailure(int code){v.h.post(()->{captureBusy=false;latest=null;});}
+        public void onSuccess(AccessibilityService.ScreenshotResult result){
+            android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();
+            Bitmap copy=null;
+            try{
+                Bitmap hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                if(hw==null)return;
+                copy=hw.copy(Bitmap.Config.ARGB_8888,false);hw.recycle();
+                if(copy==null||Math.abs(copy.getWidth()/(double)copy.getHeight()-b.width()/(double)b.height())>.035)return;
+                Bitmap thumb=Bitmap.createScaledBitmap(copy,32,64,true);
+                f.pixels=new int[32*64];thumb.getPixels(f.pixels,0,32,0,0,32,64);
+                if(thumb!=copy)thumb.recycle();
+                int width=Math.min(768,copy.getWidth());
+                Bitmap small=Bitmap.createScaledBitmap(copy,width,Math.max(1,copy.getHeight()*width/copy.getWidth()),true);
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(!small.compress(Bitmap.CompressFormat.JPEG,70,bytes))return;
+                if(small!=copy)small.recycle();
+                f.jpeg=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+            }catch(Exception ignored){f.jpeg=null;}
+            finally{
+                if(copy!=null)copy.recycle();
+                buffer.close();
+                v.h.post(()->publish(f,token,version));
+            }
+        }
+    });}catch(Exception e){captureBusy=false;latest=null;}
+ }
+ void publish(Frame f,int token,int version){
+    captureBusy=false;
+    if(!v.active()||token!=epoch||version!=revision||f.jpeg==null||v.freefallMode&&!v.planner.active())return;
+    AccessibilityNodeInfo now=root();
+    if(now==null||now.getWindowId()!=f.window||!f.pkg.equals(pkg(now))||!f.bounds.equals(bounds(now))){latest=null;return;}
+    long time=SystemClock.elapsedRealtime();
+    if(time-f.time>1800)return;
+    latest=f;
+    if(!v.freefallMode&&time-lastVideo>=1000&&v.socket!=null&&v.socket.queueSize()<64000
+        &&v.send(obj("realtimeInput",obj("video",obj("mimeType","image/jpeg","data",f.jpeg)))))lastVideo=time;
+ }
+ boolean launch(String name){
+    if(!v.active()||!v.scope.contains(name)||PilotService.blocked(name))return false;
+    Intent i=v.getPackageManager().getLaunchIntentForPackage(name);
+    if(i==null)return false;
+    try{PilotService.instance.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return true;}
+    catch(Exception ignored){return false;}
+ }
+
+ Frame pointed;
+ int pointedId=-1;
+ long pointExpiry;
+ void unpoint(){
+    pointed=null;pointedId=-1;
+    if(pending==null)clearMarker();
+ }
+ void clearMarker(){
+    if(marker!=null&&v.wm!=null)try{v.wm.removeView(marker);}catch(Exception ignored){}
+    marker=null;
+ }
+ void highlight(Frame f,int id){
+    AccessibilityNodeInfo n=node(f,id);
+    if(n==null||forbiddenLabel(label(n)+" "+resource(n)))return;
+    Rect b=new Rect();n.getBoundsInScreen(b);
+    if(!f.bounds.contains(b.centerX(),b.centerY()))return;
+    pointed=f;pointedId=id;pointExpiry=SystemClock.elapsedRealtime()+20000;
+    mark(b.centerX(),b.centerY());
+    long due=pointExpiry;
+    v.h.postDelayed(()->{if(due==pointExpiry)unpoint();},20000);
+ }
+ boolean guide(String q){
+    if(q.matches("clear (the )?(pointer|circle|highlight|note|screen marks)")){
+        unpoint();v.planner.finish("Pointer cleared");return true;
+    }
+    boolean here=Commands.here(q),point=Commands.point(q);
+    if(!here)unpoint();
+    if(!here&&!point)return false;
+    AccessibilityNodeInfo root=root();Rect b=bounds(root);
+    if(b==null){v.planner.finish("Open a selected app first");return true;}
+    Frame f=new Frame(++frameNumber,root,b);gather(root,f,0);
+    int id=-1;
+    if(here){
+        AccessibilityNodeInfo target;
+        if(pointed!=null){
+            target=SystemClock.elapsedRealtime()<pointExpiry&&pointed.bounds.equals(b)?node(pointed,pointedId):null;
+            unpoint();
+            if(target==null){v.planner.finish("The pointed control changed");return true;}
+        }else target=root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+        if(target!=null)for(Node n:f.nodes)if(n.sig.equals(signature(target)))id=n.index;
+        if(id<0){v.planner.finish("Say Point to comments, then Tap here");return true;}
+        observed=f;
+        v.planner.dispatch("tap_node",obj("frame_id",f.id,"node_id",id));
+        return true;
+    }
+    String want=Commands.target(q);
+    for(Node n:f.nodes){
+        String value=norm(n.json.optString("label")).replaceFirst(" (tab|button)$","");
+        if(!value.equals(want)&&!(Commands.comment(want)&&Commands.comment(value)))continue;
+        if(id!=-1)return false;
+        id=n.index;
+    }
+    if(id<0)return false;
+    v.planner.finish("Marked "+clean(want,50)+" · say Tap here");
+    highlight(f,id);
+    if(pointed==null)v.say("Can’t mark this control");
+    return true;
+ }
  void interrupt(){epoch++;speechUntil=0;stopScroll();clearPending();executing=false;observed=null;}
- void shutdown(){interrupt();v.h.removeCallbacks(frameLoop);latest=null;handled.clear();}
- void clearPending(){pending=null;pendingCall=null;v.confirm(false);if(marker!=null&&v.wm!=null){try{v.wm.removeView(marker);}catch(Exception ignored){}}marker=null;}
+ void shutdown(){interrupt();unpoint();images.shutdown();v.h.removeCallbacks(frameLoop);latest=null;handled.clear();}
+ void clearPending(){pending=null;pendingCall=null;v.confirm(false);if(pointed==null)clearMarker();}
  void approve(){Runnable p=pending;if(p!=null)p.run();}
- void mark(int x,int y){try{PilotService p=PilotService.instance;View dot=new View(p);android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(0x3374e0aa);d.setStroke(3,0xff40e69e);d.setShape(android.graphics.drawable.GradientDrawable.OVAL);dot.setBackground(d);int size=(int)(44*v.getResources().getDisplayMetrics().density);WindowManager.LayoutParams w=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);w.gravity=Gravity.TOP|Gravity.LEFT;w.x=x-size/2;w.y=y-size/2;v.wm.addView(dot,w);marker=dot;}catch(Exception ignored){}}
+ void mark(int x,int y){clearMarker();try{PilotService p=PilotService.instance;View dot=new View(p);android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(0x3374e0aa);d.setStroke(3,0xff40e69e);d.setShape(android.graphics.drawable.GradientDrawable.OVAL);dot.setBackground(d);int size=(int)(44*v.getResources().getDisplayMetrics().density);WindowManager.LayoutParams w=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);w.gravity=Gravity.TOP|Gravity.LEFT;w.x=x-size/2;w.y=y-size/2;v.wm.addView(dot,w);marker=dot;}catch(Exception ignored){}}
  JSONObject response(JSONObject fc,JSONObject data){return obj("id",fc.optString("id"),"name",fc.optString("name"),"response",data);}
  void answer(JSONObject fc,JSONObject data){executing=false;v.reply(new JSONArray().put(response(fc,data)));}
  JSONObject status(boolean ok,String message){return obj("ok",ok,"status",message);}
  void calls(JSONArray list){if(list==null||list.length()==0)return;JSONArray rejects=new JSONArray();JSONObject first=list.optJSONObject(0);if(first==null)return;
  if(list.length()>1){for(int i=0;i<list.length();i++){JSONObject f=list.optJSONObject(i);if(f!=null)rejects.put(response(f,status(false,"Use one tool at a time; observe after each action")));}v.reply(rejects);return;}
- String id=first.optString("id");if(id.isEmpty()||!handled.add(id))return;if(handled.size()>300){v.fail("Session action limit reached");return;}
+ String id=first.optString("id");if(id.isEmpty()||!handled.add(id)){v.reply(new JSONArray().put(response(first,status(false,"Missing or repeated call ID"))));return;}if(handled.size()>300){v.fail("Session action limit reached");return;}
  if(executing){v.reply(new JSONArray().put(response(first,status(false,"Previous action pending"))));return;}executing=true;
- if(SystemClock.elapsedRealtime()>speechUntil){int token=epoch;v.h.postDelayed(()->{if(token==epoch&&v.active())execute(first);},600);}else execute(first);}
+ execute(first);}
  boolean permitted(){return v.active()&&SystemClock.elapsedRealtime()<=speechUntil&&steps<25;}
  JSONObject screen(){Frame f=latest;AccessibilityNodeInfo r=root();if(f==null||r==null||f.window!=r.getWindowId()||!f.pkg.equals(pkg(r))||!f.bounds.equals(bounds(r))||SystemClock.elapsedRealtime()-f.time>2800){observed=null;return status(false,"No fresh authorized app frame. Wait or open selected app.");}observed=f;JSONArray nodes=new JSONArray();for(Node n:f.nodes)nodes.put(n.json);return obj("ok",true,"package_name",f.pkg,"frame_id",f.id,"nodes",nodes,"note","Video stream shows selected window. IDs apply only to this frame.");}
  JSONArray apps(){JSONArray arr=new JSONArray();PackageManager pm=v.getPackageManager();for(String p:v.scope){try{arr.put(obj("package_name",p,"label",pm.getApplicationLabel(pm.getApplicationInfo(p,0)).toString()));}catch(Exception ignored){}}return arr;}
  Frame checked(JSONObject a){Frame f=observed;AccessibilityNodeInfo r=root();if(f==null||r==null||a.optInt("frame_id",-1)!=f.id||r.getWindowId()!=f.window||!f.pkg.equals(pkg(r))||!f.bounds.equals(bounds(r))||SystemClock.elapsedRealtime()-f.time>(v.freefallMode?15000:8000))return null;return f;}
  void find(AccessibilityNodeInfo n,String sig,List<AccessibilityNodeInfo> out,int depth){if(n==null||depth>35||out.size()>1)return;if(n.isVisibleToUser()&&n.isEnabled()&&signature(n).equals(sig))out.add(n);for(int i=0;i<n.getChildCount();i++)find(n.getChild(i),sig,out,depth+1);}
  AccessibilityNodeInfo node(Frame f,int id){if(id<0||id>=f.nodes.size())return null;AccessibilityNodeInfo r=root();if(r==null||r.getWindowId()!=f.window||!f.pkg.equals(pkg(r)))return null;ArrayList<AccessibilityNodeInfo> m=new ArrayList<>();find(r,f.nodes.get(id).sig,m,0);return m.size()==1?m.get(0):null;}
- boolean safeNav(AccessibilityNodeInfo n,Frame f){String s=norm(label(n));String rid=resource(n).toLowerCase(Locale.ROOT);Rect b=new Rect();n.getBoundsInScreen(b);boolean edge=b.centerY()<f.bounds.top+f.bounds.height()*.19||b.centerY()>f.bounds.top+f.bounds.height()*.84;return edge&&n.isClickable()&&(s.matches("(home|feed|reels|search|explore|profile|your profile|notifications|chats|messages|inbox|direct messages)( tab| button)?")||rid.matches(".*:id/(feed_tab|home_tab|clips_tab|reels_tab|search_tab|profile_tab|direct_tab|messages_tab|action_bar_inbox_button)"));}
+ boolean safeNav(AccessibilityNodeInfo n,Frame f){if(n.isCheckable()||n.isEditable())return false;String s=norm(label(n));String rid=resource(n).toLowerCase(Locale.ROOT);Rect b=new Rect();n.getBoundsInScreen(b);boolean edge=b.centerY()<f.bounds.top+f.bounds.height()*.19||b.centerY()>f.bounds.top+f.bounds.height()*.84;return edge&&n.isClickable()&&(s.matches("(home|feed|reels|search|explore|profile|your profile|notifications|chats|messages|inbox|direct messages)( tab| button)?")||rid.matches(".*:id/(feed_tab|home_tab|clips_tab|reels_tab|search_tab|profile_tab|direct_tab|messages_tab|action_bar_inbox_button)"));}
  boolean searchField(AccessibilityNodeInfo n){return n.isEditable()&&(norm(label(n)+" "+str(n.getHintText())).contains("search")||resource(n).toLowerCase(Locale.ROOT).contains("search"));}
  boolean forbiddenLabel(String s){return norm(s).matches(".*\\b(password|otp|pin|payment|purchase|checkout|delete|report|block|permission|security|send|publish|post now|transfer)\\b.*");}
- boolean click(AccessibilityNodeInfo n){if(n==null)return false;for(int depth=0;depth<4&&n!=null;depth++,n=n.getParent()){if(!n.isVisibleToUser()||!n.isEnabled()||!v.scope.contains(str(n.getPackageName()))||forbiddenLabel(label(n)+" "+resource(n)))return false;if(n.isClickable())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);}return false;}
+ boolean click(AccessibilityNodeInfo n){if(n==null)return false;for(int depth=0;depth<4&&n!=null;depth++,n=n.getParent()){if(!n.isVisibleToUser()||!n.isEnabled()||n.isPassword()||!v.scope.contains(str(n.getPackageName()))||forbiddenLabel(label(n)+" "+resource(n)))return false;if(n.isClickable())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);}return false;}
  boolean gesture(int x,int y,int xx,int yy,int ms){PilotService p=PilotService.instance;Rect b=bounds(root());if(p==null||b==null||!b.contains(x,y)||!b.contains(xx,yy))return false;Path path=new Path();path.moveTo(x,y);if(x!=xx||y!=yy)path.lineTo(xx,yy);return p.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,ms)).build(),null,null);}
  boolean swipe(String d){Rect b=bounds(root());if(b==null)return false;int x=b.centerX(),y=b.centerY();int lo=b.top+(int)(b.height()*.28),hi=b.top+(int)(b.height()*.72),left=b.left+(int)(b.width()*.25),right=b.left+(int)(b.width()*.75);switch(d){case "up":return gesture(x,hi,x,lo,220);case "down":return gesture(x,lo,x,hi,220);case "left":return gesture(right,y,left,y,220);case "right":return gesture(left,y,right,y,220);default:return false;}}
  void stopScroll(){scrollToken++;scrollPkg="";}
  void repeat(int token,String dir,long end){if(token!=scrollToken||!v.active()||SystemClock.elapsedRealtime()>end||!scrollPkg.equals(pkg(root()))||!swipe(dir)){stopScroll();return;}v.h.postDelayed(()->repeat(token,dir,end),1000);}
- void after(JSONObject fc,boolean ok,String message){observed=null;latest=null;int token=epoch;v.h.postDelayed(()->{if(token!=epoch||!v.active())return;answer(fc,status(ok,message+"; observe updated screen before continuing"));},450);}
+ void after(JSONObject fc,boolean ok,String message){observed=null;latest=null;revision++;int token=epoch;v.h.postDelayed(()->{if(token==epoch)refresh();},300);v.h.postDelayed(()->{if(token!=epoch||!v.active())return;answer(fc,status(ok,message+"; observe updated screen before continuing"));},v.actionDelay);}
  interface Approved {boolean run();}
  boolean sameArea(Frame f,int x,int y){Frame a=latest;if(a==null||a.pixels==null||f.pixels==null||a.window!=f.window||!a.pkg.equals(f.pkg)||!a.bounds.equals(f.bounds)||SystemClock.elapsedRealtime()-a.time>2500)return false;int cx=Math.max(1,Math.min(30,(x-f.bounds.left)*32/f.bounds.width())),cy=Math.max(1,Math.min(62,(y-f.bounds.top)*64/f.bounds.height()));int sum=0;for(int yy=cy-1;yy<=cy+1;yy++)for(int xx=cx-1;xx<=cx+1;xx++){int i=yy*32+xx,p=a.pixels[i],q=f.pixels[i];sum+=Math.abs(Color.red(p)-Color.red(q))+Math.abs(Color.green(p)-Color.green(q))+Math.abs(Color.blue(p)-Color.blue(q));}return sum/27<28;}
- void review(JSONObject fc,String description,Frame f,int x,int y,Approved action){stopScroll();int token=epoch;pendingCall=fc;mark(x,y);v.confirm(true);v.say(clean(description,80)+" · Confirm");pending=()->{if(token!=epoch||!v.active()||SystemClock.elapsedRealtime()>speechUntil||checked(obj("frame_id",f.id))==null){clearPending();answer(fc,status(false,"Screen changed or approval expired"));return;}clearPending();boolean ok=action.run();after(fc,ok,ok?"Approved action dispatched":"Action no longer available");};v.h.postDelayed(()->{if(pendingCall==fc&&token==epoch){clearPending();answer(fc,status(false,"Approval expired; do not retry without user request"));}},10000);}
- void execute(JSONObject fc){if(!permitted()){answer(fc,status(false,"No active spoken request or task limit reached"));return;}String name=fc.optString("name");JSONObject a=fc.optJSONObject("args");if(a==null)a=new JSONObject();steps++;try{
+ void review(JSONObject fc,String description,Frame f,int x,int y,Approved action){stopScroll();unpoint();int token=epoch;pendingCall=fc;mark(x,y);v.confirm(true);v.say(clean(description,80)+" · Confirm");pending=()->{if(token!=epoch||!v.active()||SystemClock.elapsedRealtime()>speechUntil||checked(obj("frame_id",f.id))==null){clearPending();answer(fc,status(false,"Screen changed or approval expired"));return;}clearPending();boolean ok=action.run();after(fc,ok,ok?"Approved action dispatched":"Action no longer available");};v.h.postDelayed(()->{if(pendingCall==fc&&token==epoch){clearPending();answer(fc,status(false,"Approval expired; do not retry without user request"));}},10000);}
+ void execute(JSONObject fc){if(!permitted()){answer(fc,status(false,"No active spoken request or task limit reached"));return;}String name=fc.optString("name");
+ if(Commands.point(Commands.clean(v.planner.goal))&&!Arrays.asList("point_node","get_screen","list_apps","wait_screen","task_done").contains(name)){
+    answer(fc,status(false,"Guidance only. Use point_node or explain."));return;}
+ JSONObject a=fc.optJSONObject("args");if(a==null)a=new JSONObject();steps++;try{
  switch(name){
  case "list_apps":answer(fc,obj("ok",true,"apps",apps()));return;
  case "get_screen":answer(fc,screen());return;
@@ -109,11 +227,12 @@ final class UniversalActions {
  case "go_home":stopScroll();after(fc,PilotService.instance.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME),"Home requested");return;
  case "wait_screen":after(fc,true,"Wait complete");return;
  case "task_done":{String text=clean(a.optString("status","Task ended"),70);speechUntil=0;answer(fc,status(true,"Task ended"));v.say(text);return;}
- case "tap_node":case "type_text":case "tap":case "long_press":break;
+ case "point_node":case "tap_node":case "type_text":case "tap":case "long_press":break;
  default:answer(fc,status(false,"Unknown action"));return;}
  stopScroll();Frame f=checked(a);if(f==null){answer(fc,status(false,"Stale frame. Get screen again"));return;}
- if(name.equals("tap_node")||name.equals("type_text")){int id=a.optInt("node_id",-1);AccessibilityNodeInfo n=node(f,id);if(n==null||forbiddenLabel(label(n)+" "+resource(n))){answer(fc,status(false,"Target not found or restricted"));return;}Rect b=new Rect();n.getBoundsInScreen(b);
- if(name.equals("tap_node")){if(safeNav(n,f)||(v.freefallMode&&v.planner.direct.canAutoTap(n,f,v.planner.goal))){after(fc,click(n),"Navigation tap requested");return;}review(fc,"Tap "+clean(label(n),50),f,b.centerX(),b.centerY(),()->click(node(f,id)));return;}
+ if(name.equals("point_node")||name.equals("tap_node")||name.equals("type_text")){int id=a.optInt("node_id",-1);AccessibilityNodeInfo n=node(f,id);if(n==null||forbiddenLabel(label(n)+" "+resource(n))){answer(fc,status(false,"Target not found or restricted"));return;}Rect b=new Rect();n.getBoundsInScreen(b);
+ if(name.equals("point_node")){highlight(f,id);answer(fc,status(pointed==f,pointed==f?"Pointed":"Control moved"));return;}
+ if(name.equals("tap_node")){if(safeNav(n,f)||v.planner.direct.canAutoTap(n,f,v.planner.goal)){after(fc,click(n),"Navigation tap requested");return;}review(fc,"Tap "+clean(label(n),50),f,b.centerX(),b.centerY(),()->click(node(f,id)));return;}
  String text=a.optString("text");if(text.isEmpty()||text.length()>300||!n.isEditable()){answer(fc,status(false,"Invalid text field or text"));return;}Approved input=()->{AccessibilityNodeInfo current=node(f,id);if(current==null||!current.isEditable()||current.isPassword())return false;Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text);return current.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);};if(searchField(n)){after(fc,input.run(),"Search text entered");return;}review(fc,"Enter "+clean(text,50),f,b.centerX(),b.centerY(),input);return;}
  int x=a.optInt("x",-1),y=a.optInt("y",-1);String label=a.optString("label","");if(x<15||x>985||y<15||y>985||label.isEmpty()||forbiddenLabel(label)){answer(fc,status(false,"Invalid or restricted target"));return;}int px=f.bounds.left+Math.round(f.bounds.width()*x/1000f),py=f.bounds.top+Math.round(f.bounds.height()*y/1000f);int ms=name.equals("long_press")?600:65;review(fc,"Tap "+clean(label,50),f,px,py,()->sameArea(f,px,py)&&gesture(px,py,px,py,ms));
  }catch(Exception e){answer(fc,status(false,"Action could not be performed"));}}
