@@ -8,3 +8,7 @@
 
 [functions]
   node_bundler = "esbuild"
+
+[template.environment]
+  MOBILEPILOT_TOKEN = "Paste the phone token created by MobilePilot"
+  OPENAI_API_KEY = "Enter your private OpenAI project key here"

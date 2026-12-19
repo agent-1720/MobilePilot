@@ -1,4 +1,32 @@
-# MobilePilot 4.2 · Android voice control
+# MobilePilot 5.0 · Android voice and screen control
+
+**OpenAI · Advanced** uses a paired HTTPS server, Android Accessibility and a floating pointer. The app supports Android 14 or later on ARM64. No root, Termux, downloaded model or PC is required. Android speech with the cloud planner is available if you leave GPT-Live off. Native offline mode remains available separately.
+
+## Set up from your phone
+
+1. Install the APK and open MobilePilot. If Android rejects the update because of a different debug signature, save any local aliases and other app data before uninstalling the older test build. Uninstalling clears its private data.
+2. Select **OpenAI · Advanced** and tap **Create & copy token**. This phone token controls access to your gateway and can incur charges. Keep it private.
+3. [Deploy your own MobilePilot gateway on Netlify](https://app.netlify.com/start/deploy?repository=https://github.com/agent-1720/MobilePilot&branch=mobilepilot-live-android). Sign in, choose a new project and give the clone its own name. Set **MOBILEPILOT_TOKEN** to the copied phone token and **OPENAI_API_KEY** to your private OpenAI project key in Netlify. Keep secrets in hosting environment variables. Keep them out of GitHub, the APK, URLs and chat. Check project billing and model access. If a template field does not appear, add both variables in project configuration and redeploy.
+4. Alternatively, import the existing GitHub repository in a new Netlify project and choose the **mobilepilot-live-android** production branch. Leave the base directory at the root. The build, static directory and function paths are in netlify.toml. Restrict secrets to production functions where your hosting plan supports that. Review access to the repository and deployments.
+5. Copy your new site's HTTPS origin into MobilePilot, with no path. Tap **Test connection**. A successful check saves the pairing encrypted with Android Keystore and shows which model IDs the project lists. It does not run inference. To change servers, first forget the local pairing and rotate the server token.
+6. Tap **Enable device control** and enable MobilePilot in Android Accessibility. Choose only the apps needed for your task. Tap **Start agent**, review screen and microphone sharing and grant the permissions you want to use. The pointer opens **Type**, **Mute**, **Stats**, **Stop** and **×**. Hold the pointer to cancel the task. End the session with **×** or the foreground notification. Mute alone does not end Live billing.
+
+## First test
+
+Choose Blinkit. Try “Open Blinkit and search for dairymilk”. Then try “Search for milk and compare the prices” from the app. Tap the pointer for the last result or type the same request to isolate voice recognition. Test Gmail with a draft before using an explicit send. A spoken name needs a saved email address under **Set Gmail recipient name**. Use a test account for chat testing. The selected third visible conversation can change when new messages arrive.
+
+## How it works
+
+- Direct actions and recognized communication workflows run through Android. A cloud planning turn can include the command, preferences, recent task context, authorized app names, selected app UI labels and a window image. These go through your server to OpenAI. Screens and transcripts can contain private information. The function does not log request bodies. The Responses request sets store to false. Provider and hosting data policies still apply.
+- GPT-6.1 Terra proposes the next step. GPT-6.3 Astra can take over for complex or stalled steps. The phone rechecks the target and handles one step at a time. The planner can navigate menus or swipe to reveal controls. Unavailable or ambiguous controls, missing model access and inaccessible screens can stop a task. The Android controls remain responsible for authorizing text and sends. A dispatched Send is not proof of delivery.
+- Optional GPT-Live 1.2 receives microphone audio over WebRTC and can also receive reduced task images if you enable the separate switch. The phone uses the user's transcript for actions. Live assistant responses cannot directly execute actions. A Live connection failure falls back to Android on-device speech or typed input. Turning off Live still allows cloud planning.
+- **Stats** shows observed gateway round trips and request counts, including rate-limit responses. These are session measurements. They exclude other work such as speech recognition, Android animations and time between commands. No on-device performance target is guaranteed.
+
+## Checks
+
+Run `sh tests/check.sh` with JDK 21 and Node.js 22 or newer. The suite uses synthetic screens, speech fragments and mock provider results. The GitHub Actions workflow also assembles a debug APK. Test the phone, network, installed app versions and real OpenAI account separately. The gateway enforces per-instance budgets plus a Netlify IP limit. Use project usage controls and rotate compromised credentials.
+
+## Native offline mode
 
 On Android 14 or newer, enable **Device control**, choose each app you want to operate, select **Native offline**, and start the session. The app requests microphone access. This build uses Android Accessibility. No root, remote inference server or model download is needed for the examples below. The target apps can still need internet access.
 

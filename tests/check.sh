@@ -20,4 +20,6 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp "$out/engine" -d "$out/tasks" 
 java -cp "$out/tasks:$out/engine" com.mobilepilot.agent.WorkflowChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$out/engine" -d "$out/cloud" "$src/CloudPolicy.java" "$src/LiveUtterance.java" tests/cloud/CloudChecks.java
 java -cp "$out/cloud:$out/engine" com.mobilepilot.agent.CloudChecks
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "$out/cloud:$out/engine" -d "$out/planner" "$src/OpenAIPlanner.java" tests/turns/JSONObject.java tests/turns/JSONArray.java tests/turns/SystemClock.java tests/planner/*.java
+java -cp "$out/planner:$out/cloud:$out/engine" com.mobilepilot.agent.PlannerChecks
 node --test backend/test/*.test.mjs
