@@ -27,12 +27,12 @@ final class ScreenFlow {
             this.pkg=pkg;this.revision=revision;this.items=items;
         }
     }
-    enum Kind { LAUNCH,TAP,WAIT,PLAN,STOP,FINISH }
+    enum Kind { LAUNCH,TAP,SCROLL,WAIT,PLAN,STOP,FINISH }
     static final class Next {
         final Kind kind;final int id;final String text;
         Next(Kind kind,int id,String text){this.kind=kind;this.id=id;this.text=text;}
     }
-    private static final Pattern VERB=Pattern.compile("^(open|launch|tap|press|click|select|choose|show me|show|go to|take me to|switch to|view) (?:on )?(?:the )?(.+)$");
+    private static final Pattern VERB=Pattern.compile("^(scroll to|scroll down to|open|launch|tap|press|click|select|choose|show me|show|go to|take me to|switch to|view) (?:on )?(?:the )?(.+)$");
     private static final Pattern SPLIT=Pattern.compile(" (?:and then|then|and) (?=open |tap |press |go to |click |launch |view |select |choose |show |switch |take me |look |search |find |explain |read |type |enter |scroll |tell |play |like |summarize )");
     static String semantic(String label){
         String k=ScreenRules.key(label);
@@ -48,7 +48,8 @@ final class ScreenFlow {
     private long waitSince=-1;
     private String packageExpected="",previousPackage="";
     private long previousRevision;
-    private boolean awaitingTap;
+    private boolean awaitingTap,scrolling;
+    private final Set<Long> pages=new HashSet<>();
     private String lastTarget="";
 
     ScreenFlow(String goal){parts=SPLIT.split(goal,10);}
@@ -83,6 +84,15 @@ final class ScreenFlow {
             }
             previousPackage=packageExpected;packageExpected="";waitSince=-1;
         }
+        if(scrolling){
+            if(screen==null||!screen.pkg.equals(previousPackage))return result(Kind.STOP,"List unavailable");
+            if(screen.revision==previousRevision){
+                if(elapsed(now)<1250)return waitFor(now,"Waiting for list");
+                return result(Kind.STOP,"List did not move");
+            }
+            if(elapsed(now)<350)return waitFor(now,"Waiting for list");
+            scrolling=false;
+        }
         if(awaitingTap){
             if(screen!=null&&!screen.pkg.equals(previousPackage))return result(Kind.STOP,"App changed during the task");
             if(screen==null||screen.revision==previousRevision){
@@ -104,7 +114,7 @@ final class ScreenFlow {
         String concept=semantic(target);int high=0,count=0;
         Item best=null;
         for(Item item:screen.items){
-            if(!item.enabled)continue;
+            if(!item.enabled&&!step().startsWith("scroll "))continue;
             String key=ScreenRules.key(item.label);
             int score=target.equals(key)?4:
                 key.equals("open "+target)||key.equals("view "+target)?2:
@@ -115,8 +125,17 @@ final class ScreenFlow {
         }
         if(count>1)return result(Kind.STOP,"More than one visible "+target+". Stopped.");
         if(best==null){
+            if(step().startsWith("scroll ")){
+                if(pages.size()>=4||!pages.add(screen.revision))return result(Kind.STOP,"Could not find "+target);
+                previousRevision=screen.revision;previousPackage=screen.pkg;scrolling=true;waitSince=now;
+                return result(Kind.SCROLL,target);
+            }
             if(index>0&&elapsed(now)<550)return waitFor(now,"Finding "+target);
             return result(Kind.PLAN,remaining());
+        }
+        if(step().startsWith("scroll ")){
+            pages.clear();index++;lastTarget=target;previousPackage=screen.pkg;waitSince=now;
+            return result(index==parts.length?Kind.FINISH:Kind.WAIT,"Found "+target);
         }
         if(!ScreenRules.allowed(step(),best.label.isEmpty()?target:best.label,best.resource,best.toggle))
             return result(Kind.STOP,"Restricted or unclear action · "+target);

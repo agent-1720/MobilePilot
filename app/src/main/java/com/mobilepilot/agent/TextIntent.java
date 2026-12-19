@@ -34,7 +34,7 @@ final class TextIntent {
             Matcher actual=Pattern.compile("(?i)\\s+(?:on|in)\\s+"+Pattern.quote(longest.trim())+"(?: app)?[.!?]?$").matcher(q);
             if(actual.find()){app=Commands.clean(longest);q=q.substring(0,actual.start());}
         }
-        Matcher tail=Pattern.compile("(?i)\\s+(?:on|in)\\s+(WhatsApp|Instagram|Telegram|Signal|YouTube|Chrome|Google|Gmail|Maps|Play Store|Facebook)(?: app)?\\.?$").matcher(q);
+        Matcher tail=Pattern.compile("(?i)\\s+(?:on|in)\\s+(Blink ?it|WhatsApp|Instagram|Telegram|Signal|YouTube|Chrome|Google|Gmail|Maps|Play Store|Facebook)(?: app)?\\.?$").matcher(q);
         if(tail.find()){String named=Commands.clean(tail.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(0,tail.start());}
         Matcher lead=Pattern.compile("(?i)^(?:open|launch|go to) (?:the )?(.+?)(?: app)?(?:\\s*,\\s*|\\s+(?:and then|and|then)\\s+|\\s+)(?=(?:search|look up|look for|find|type|enter|write|fill in|input|insert|draft|send|message|text)\\b)").matcher(q);
         if(lead.find()){String named=Commands.clean(lead.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(lead.end());}
@@ -61,7 +61,7 @@ final class TextIntent {
         return new TextIntent(k,b,r,a);
     }
     boolean matchesApp(String pkg){
-        return app.isEmpty()||app.equals("whatsapp")&&(pkg.equals("com.whatsapp")||pkg.equals("com.whatsapp.w4b"))
+        return app.isEmpty()||(app.equals("blinkit")||app.equals("blink it"))&&pkg.equals("com.grofers.customer")||app.equals("whatsapp")&&(pkg.equals("com.whatsapp")||pkg.equals("com.whatsapp.w4b"))
             ||app.equals("instagram")&&pkg.equals("com.instagram.android")
             ||app.equals("telegram")&&pkg.equals("org.telegram.messenger")
             ||app.equals("signal")&&pkg.equals("org.thoughtcrime.securesms")

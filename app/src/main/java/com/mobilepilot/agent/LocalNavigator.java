@@ -59,6 +59,9 @@ final class LocalNavigator {
                 }
                 planner.record("Launched "+next.text);v.say("Opening · "+requested);
                 again(150);return;
+            case SCROLL:
+                if(f==null||!a.advanceList(f)){planner.finish("No single scrollable list for "+next.text);return;}
+                v.say("Looking for "+next.text);again(400);return;
             case TAP:
                 if(f==null||!a.activate(f,next.id,step)){
                     planner.record("Target moved or is unavailable. Recheck "+step);

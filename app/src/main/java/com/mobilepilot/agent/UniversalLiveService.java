@@ -85,23 +85,57 @@ public class UniversalLiveService extends Service {
     b.setPadding(dp(6),0,dp(6),0);b.setMinimumWidth(0);b.setMinWidth(dp(45));b.setMinHeight(dp(42));
     b.setBackgroundColor(0x00000000);b.setOnClickListener(x->fn.run());return b;
  }
+ PilotPointer pointer;
+ LinearLayout buttons;
+ boolean controls;
+ String lastResult="";
+ final Runnable dismiss=()->{if(!controls&&!editing())hideControls();};
+ void stopTask(){
+    voice.cancel();if(local)offline.restart();
+    session.interrupt(muted?"Paused":"Stopped · listening");
+    hideControls();
+ }
+ void hideControls(){
+    if(pill==null||editing())return;
+    h.removeCallbacks(dismiss);controls=false;pill.setVisibility(View.GONE);
+ }
+ void openCard(boolean menu){
+    if(pill==null||pointer==null||!running||editing())return;
+    h.removeCallbacks(dismiss);controls=menu;
+    buttons.setVisibility(menu?View.VISIBLE:View.GONE);
+    header.setVisibility(View.VISIBLE);
+    panel.gravity=(pointer.low()?Gravity.TOP:Gravity.BOTTOM)|Gravity.CENTER_HORIZONTAL;
+    panel.y=dp(18);
+    if(menu)panel.flags&=~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    else panel.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    pill.setVisibility(View.VISIBLE);
+    wm.updateViewLayout(pill,panel);
+    if(!menu)h.postDelayed(dismiss,4400);
+ }
+ void toggleControls(){
+    if(editing()){session.cancelTyping();edit(false);return;}
+    if(controls){hideControls();return;}
+    if(!planner.active()&&!lastResult.isEmpty())state.setText(lastResult);
+    state.setMaxLines(6);openCard(true);
+ }
  boolean overlay(){
     try{
         PilotService p=PilotService.instance;wm=p.getSystemService(WindowManager.class);
         pill=new LinearLayout(p);pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setPadding(dp(12),dp(4),dp(6),dp(4));
-        GradientDrawable bg=new GradientDrawable();bg.setColor(0xf51a202e);
-        bg.setCornerRadius(dp(24));bg.setStroke(dp(1),0xff354156);pill.setBackground(bg);
-        header=new LinearLayout(p);header.setGravity(Gravity.CENTER_VERTICAL);pill.addView(header);
-        state=new TextView(p);state.setTextColor(0xffa1f3d0);state.setTextSize(14);state.setMaxLines(3);
-        state.setOnClickListener(x->{expanded=!expanded;state.setMaxLines(expanded?24:3);});
-        header.addView(state,new LinearLayout.LayoutParams(0,-2,1));
-        mute=control("Mute",0xffccddff,()->changeMute(!muted));header.addView(mute);
-        header.addView(control("Type",0xffccddff,()->edit(true)));
-        header.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
-        header.addView(control("Stop",0xffffa7a7,()->{voice.cancel();if(local)offline.restart();session.interrupt(muted?"Paused":"Stopped · listening");}));
+        pill.setPadding(dp(14),dp(10),dp(14),dp(8));
+        GradientDrawable bg=new GradientDrawable();bg.setColor(0xf6111929);
+        bg.setCornerRadius(dp(21));bg.setStroke(dp(1),0xff39495d);pill.setBackground(bg);
+        header=new LinearLayout(p);header.setOrientation(LinearLayout.VERTICAL);pill.addView(header);
+        state=new TextView(p);state.setTextColor(0xffc8f9e7);state.setTextSize(15);state.setMaxLines(4);
+        state.setOnClickListener(x->{expanded=!expanded;state.setMaxLines(expanded?20:4);});
+        header.addView(state,new LinearLayout.LayoutParams(-1,-2));
+        buttons=new LinearLayout(p);buttons.setGravity(Gravity.CENTER_VERTICAL);header.addView(buttons);
+        mute=control("Mute",0xffccddff,()->changeMute(!muted));buttons.addView(mute);
+        buttons.addView(control("Type",0xffccddff,()->edit(true)));
+        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
+        buttons.addView(control("Stop",0xffffa7a7,this::stopTask));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
-        end.setContentDescription("End session");end.setTextSize(23);header.addView(end);
+        end.setContentDescription("End session");end.setTextSize(23);buttons.addView(end);
         caption=new TextView(p);caption.setTextSize(15);caption.setTextColor(0xffffda96);caption.setMaxLines(5);
         caption.setVisibility(View.GONE);caption.setOnClickListener(x->note(""));pill.addView(caption);
         editor=new LinearLayout(p);editor.setGravity(Gravity.CENTER_VERTICAL);
@@ -113,15 +147,13 @@ public class UniversalLiveService extends Service {
         editor.addView(prompt,new LinearLayout.LayoutParams(0,-2,1));
         editor.addView(control("Go",0xffa1f3d0,this::submit));editor.addView(control("Cancel",0xffffcb82,()->{session.cancelTyping();edit(false);}));
         editor.setVisibility(View.GONE);pill.addView(editor);
-        int width=Math.min(dp(550),getResources().getDisplayMetrics().widthPixels-dp(16));
+        int width=Math.min(dp(354),getResources().getDisplayMetrics().widthPixels-dp(16));
         panel=new WindowManager.LayoutParams(width,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
         panel.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;panel.y=dp(12);
-        state.setOnLongClickListener(x->{
-            panel.gravity=((panel.gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.TOP?Gravity.BOTTOM:Gravity.TOP)|Gravity.CENTER_HORIZONTAL;
-            wm.updateViewLayout(pill,panel);return true;
-        });
-        wm.addView(pill,panel);return true;
+        pill.setVisibility(View.GONE);
+        wm.addView(pill,panel);
+        pointer=new PilotPointer(p,this,false);pointer.attach();return true;
     }catch(Exception e){return false;}
  }
  void changeMute(boolean next){
@@ -150,7 +182,7 @@ public class UniversalLiveService extends Service {
         prompt.requestFocus();
         prompt.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class)
             .showSoftInput(prompt,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT),160);
-    }else {if(local)offline.restart();say(muted?"Muted · Type to continue":"Listening…");}
+    }else {hideControls();if(local)offline.restart();say(muted?"Muted · Type to continue":"Listening…");}
  }
  void submit(){
     String text=prompt.getText().toString().trim();
@@ -169,10 +201,18 @@ public class UniversalLiveService extends Service {
  void note(String s){
     if(caption==null)return;
     caption.setText(UniversalActions.clean(s,190));
-    caption.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);
+    caption.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);if(!s.isEmpty())openCard(true);
  }
- void say(String s){if(state!=null){expanded=false;state.setMaxLines(3);state.setText(s);}}
- void showResult(String s){say(s);if(s.length()>58&&state!=null){expanded=true;state.setMaxLines(16);}}
+ void say(String s){
+    if(pointer!=null)pointer.invalidate();
+    if(state!=null){expanded=false;state.setMaxLines(4);state.setText(s);}
+    if(planner.active()&&!controls&&!editing()&&pill!=null&&pill.getVisibility()==View.VISIBLE)hideControls();
+ }
+ void showResult(String s){
+    lastResult=s;say(s);
+    if(state!=null)state.setMaxLines(controls?14:5);
+    if(!controls)openCard(false);
+ }
  void fail(String text){h.post(()->{if(running){Toast.makeText(this,text,Toast.LENGTH_LONG).show();stopSelf();}});}
  boolean send(JSONObject json){WebSocket s=socket;return active()&&s!=null&&s.queueSize()<300000&&s.send(json.toString());}
  JSONObject config()throws JSONException{
@@ -209,5 +249,5 @@ public class UniversalLiveService extends Service {
     if(r!=null&&r.optString("id").startsWith("freefall-"))planner.result(results);
     else session.result(results);
  }
- @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if((groq||ollama)&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if((groq||ollama)&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pointer!=null&&wm!=null)try{wm.removeView(pointer);}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }
