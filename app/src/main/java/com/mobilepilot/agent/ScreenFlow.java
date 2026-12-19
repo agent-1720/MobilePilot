@@ -34,6 +34,15 @@ final class ScreenFlow {
     }
     private static final Pattern VERB=Pattern.compile("^(open|launch|tap|press|click|select|choose|show me|show|go to|take me to|switch to|view) (?:on )?(?:the )?(.+)$");
     private static final Pattern SPLIT=Pattern.compile(" (?:and then|then|and) (?=open |tap |press |go to |click |launch |view |select |choose |show |switch |take me |look |search |find |explain |read |type |enter |scroll |tell |play |like |summarize )");
+    static String semantic(String label){
+        String k=ScreenRules.key(label);
+        if(k.matches("(my |your )?(profile|account)"))return "profile";
+        if(k.matches("(my |your )?(inbox|chats|messages|direct messages|dms)"))return "messages";
+        if(k.matches("preferences|settings|settings and privacy|settings and activity"))return "settings";
+        if(k.matches("alerts|notifications"))return "notifications";
+        if(k.matches("search and explore|search|find"))return "search";
+        return "";
+    }
     private final String[] parts;
     private int index;
     private long waitSince=-1;
@@ -44,6 +53,11 @@ final class ScreenFlow {
 
     ScreenFlow(String goal){parts=SPLIT.split(goal,10);}
     private Next result(Kind k,String s){return new Next(k,-1,s);}
+    boolean consumeNavigation(String label){
+        String t=target(),k=ScreenRules.key(label),concept=semantic(t);
+        if(t.isEmpty()||!(t.equals(k)||!concept.isEmpty()&&concept.equals(semantic(k))))return false;
+        index++;return true;
+    }
     boolean compound(){return parts.length>1;}
     String step(){return index<parts.length?parts[index]:"";}
     String remaining(){return String.join(" then ",Arrays.copyOfRange(parts,index,parts.length));}
@@ -87,14 +101,15 @@ final class ScreenFlow {
         }
         if(screen==null)return result(index==0?Kind.PLAN:Kind.STOP,index==0?remaining():"Screen unavailable");
         if(!previousPackage.isEmpty()&&!previousPackage.equals(screen.pkg))return result(Kind.STOP,"App changed during the task");
-        int high=0,count=0;
+        String concept=semantic(target);int high=0,count=0;
         Item best=null;
         for(Item item:screen.items){
             if(!item.enabled)continue;
             String key=ScreenRules.key(item.label);
-            int score=target.equals(key)?3:
+            int score=target.equals(key)?4:
                 key.equals("open "+target)||key.equals("view "+target)?2:
-                key.isEmpty()&&ScreenRules.resourceName(item.resource).equals(target)?1:0;
+                key.isEmpty()&&ScreenRules.resourceName(item.resource).equals(target)?2:
+                !concept.isEmpty()&&concept.equals(semantic(key))?1:0;
             if(score>high){high=score;count=1;best=item;}
             else if(score==high&&score>0&&best!=null&&best.owner!=item.owner)count++;
         }

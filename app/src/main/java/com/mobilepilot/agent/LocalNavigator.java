@@ -40,9 +40,11 @@ final class LocalNavigator {
         String step=flow.step();
         ScreenFlow.Next next=flow.next(describe(f),app,SystemClock.elapsedRealtime());
         if(next.kind==ScreenFlow.Kind.PLAN){
+            planner.pending=next.text;
             if(!owns)return;
             planner.record("Completed the earlier steps. Remaining request: "+next.text+". Continue from the current screen without replaying.");
-            if(!next.text.equals(step)||!planner.direct.tryCommand(step)){
+            if(v.local&&!v.ollama&&NativeAgent.read(next.text)){planner.schedule(0);return;}
+            if(!planner.direct.tryCommand(next.text)){
                 if(generation==planner.generation)planner.schedule(0);
             }
             return;

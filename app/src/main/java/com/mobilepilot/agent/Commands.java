@@ -11,6 +11,17 @@ final class Commands {
                 .replaceFirst(" (please|for me)$","").trim();
     }
 
+    static String navigationRequest(String raw){
+        String q=clean(raw.replaceAll("(?i)[,;] *+(?=open |show |tap |go to |take me |select |read |view )"," then "));
+        return q.replaceFirst("^(?:i want to |i d like to |i need you to |let s |could you please )+","")
+            .replaceAll("(^| (?:and|then) )(?:bring up|pull up|head to|navigate to|go into|take me into|jump to|bring me to|let me see|i want to see|check out) ","$1open ")
+            .replaceAll("(^| (?:and|then) )(?:click on|hit|pick) ","$1tap ")
+            .replaceAll(" (?:and after that|after that|followed by|next up) "," then ")
+            .replaceAll(" (?:my |the )?(?:account page|profile page)(?= (?:and|then) |$)"," profile")
+            .replaceAll(" (?:pic|pics|photograph)(?= (?:and|then) |$)"," photo")
+            .replaceFirst("^(?:show me|open|go to) my instagram (?:profile|account)(?= |$)","open instagram then open my profile")
+            .replaceFirst("^open (?:insta|instagram app)(?= (?:and|then) |$)","open instagram");
+    }
     static boolean stop(String q) {
         return q.matches("stop( scrolling| scroll| now| it| task| the task)?|cancel( action| task| that)?|pause|never mind|nevermind");
     }
@@ -25,10 +36,10 @@ final class Commands {
         return q.matches("(tap|press|click)( (on )?(here|this|there|it|that|that one))?|open (it|that|this one)");
     }
     static boolean like(String q) {
-        return q.matches("(like|give a like to|heart) (this|the|current|this current)( (reel|post|photo|video|one))?|like it|tap (the )?like( button)?|go to (the )?likes");
+        return q.matches("(like|give a like to|heart) (this|the|current|this current)( (reel|post|photo|video|one))?|like it|tap (the )?like( button)?");
     }
     static boolean listLikes(String q) {
-        return q.matches("(open|view|show|see)( me)? (the )?likes( on (this|the) (post|reel|photo))?|show (me )?who liked (it|this|this post|this reel)");
+        return q.matches("(go to|open|view|show|see)( me)? (the )?likes( on (this|the) (post|reel|photo))?|show (me )?who liked (it|this|this post|this reel)");
     }
     static boolean reelRequest(String q) {
         return q.contains("reel") || q.startsWith("go to ");

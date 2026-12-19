@@ -53,7 +53,7 @@ public class FlowChecks {
     }
     public static void main(String[] args){
         check(Commands.home(Commands.clean("Could you close this app, please?")),"Home");
-        check(Commands.like("go to likes")&&Commands.reelRequest("go to likes"),"Reel alias");
+        check(!Commands.like("go to likes")&&Commands.listLikes("go to likes"),"View likes is read only");
         check(!Commands.like("show likes")&&Commands.listLikes("show likes"),"Read likes");
         check(!Commands.like("unlike this reel")&&!Commands.like("don't like this reel"),"Negative");
         check(Commands.clean("Please, go to my account.").equals("go to my account"),"Normalize");
@@ -104,6 +104,7 @@ public class FlowChecks {
         d.tryCommand("open first photo");v.run();check(left.clicks==2,"Separate follow up");
         heart.action=()->heart.desc="Unlike";
         d.tryCommand("go to likes");v.run();
+        check(heart.clicks==0,"Viewing likes never changes heart");d.tryCommand("like this reel");v.run();
         check(heart.clicks==1&&v.planner.result.equals("Liked"),"Verify liked");
         d.tryCommand("like this reel");v.run();
         check(heart.clicks==1&&v.planner.result.equals("Already liked"),"Never undo");

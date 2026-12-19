@@ -19,6 +19,8 @@ final class TextIntent {
     static TextIntent parse(String raw){return parse(raw,java.util.Collections.emptyList());}
     static TextIntent parse(String raw,java.util.Collection<String> authorizedNames){
         String q=raw.trim().replaceFirst("(?i)^(?:(?:hey )?mobile ?pilot[ ,]+|please\\s+|(?:can|could|would) you\\s+)+","");
+        q=q.replaceFirst("(?i)^(?:pull up|bring up|head to|navigate to|go into) ","open ")
+            .replaceFirst("(?i)^(?:look for|search up|find me|show me results for) ","search for ");
         String app="";
         // Resolve app suffixes against actual selected app display names. Longest
         // wins, so "Play Store" takes precedence over a shorter overlapping name.
@@ -34,7 +36,7 @@ final class TextIntent {
         }
         Matcher tail=Pattern.compile("(?i)\\s+(?:on|in)\\s+(WhatsApp|Instagram|Telegram|Signal|YouTube|Chrome|Google|Gmail|Maps|Play Store|Facebook)(?: app)?\\.?$").matcher(q);
         if(tail.find()){String named=Commands.clean(tail.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(0,tail.start());}
-        Matcher lead=Pattern.compile("(?i)^(?:open|launch|go to) (?:the )?(.+?)(?: app)?(?:\\s*,\\s*|\\s+(?:and then|and|then)\\s+|\\s+)(?=(?:search|look up|find|type|enter|write|fill in|input|insert|draft|send|message|text)\\b)").matcher(q);
+        Matcher lead=Pattern.compile("(?i)^(?:open|launch|go to) (?:the )?(.+?)(?: app)?(?:\\s*,\\s*|\\s+(?:and then|and|then)\\s+|\\s+)(?=(?:search|look up|look for|find|type|enter|write|fill in|input|insert|draft|send|message|text)\\b)").matcher(q);
         if(lead.find()){String named=Commands.clean(lead.group(1));if(!app.isEmpty()&&!app.equals(named))return NONE;app=named;q=q.substring(lead.end());}
         Matcher m=Pattern.compile("(?is)^(?:send (?:a )?message to|message|text) (.+?) (?:saying|with text|that says|:) (.+)$").matcher(q);
         if(m.matches())return create(Kind.SEND,m.group(2),m.group(1),app);
@@ -42,7 +44,7 @@ final class TextIntent {
         if(m.matches())return create(Kind.SEND,m.group(1),m.group(2),app);
         m=Pattern.compile("(?is)^send (?:message saying |message |text )?(.+?)(?: in this chat| to this chat)?$").matcher(q);
         if(m.matches())return create(Kind.SEND,m.group(1),"",app);
-        m=Pattern.compile("(?is)^(?:search(?: for)?|look up|find) (.+)$").matcher(q);
+        m=Pattern.compile("(?is)^(?:search(?: for| up)?|look up|look for|find(?: me)?) (.+)$").matcher(q);
         if(m.matches())return create(Kind.SEARCH,m.group(1),"",app);
         m=Pattern.compile("(?is)^(?:type|enter|write|fill in|input|insert|draft) (.+)$").matcher(q);
         if(m.matches())return create(Kind.DRAFT,m.group(1),"",app);

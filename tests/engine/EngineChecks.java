@@ -15,6 +15,20 @@ public final class EngineChecks {
         return new Screen("sample.app",stamp,Arrays.asList(controls));
     }
     public static void main(String[] args){
+        String request=Commands.navigationRequest("Could you pull up Instagram, take me to my account and show me the first pic?");
+        expect(Commands.photo(Commands.profileSequence(Commands.afterLaunch(request)))==1,request);
+        ScreenFlow dialog=new ScreenFlow(Commands.navigationRequest("Head to preferences then open alerts"));
+        expect(!dialog.consumeNavigation("Menu"),"Preserve goal through menu");
+        expect(dialog.consumeNavigation("Settings and privacy"),"Equivalent settings");
+        expect(dialog.remaining().equals("open alerts"),"Continue remaining step");
+        expect(dialog.consumeNavigation("Notifications")&&dialog.remaining().isEmpty(),"Finish last step");
+        TextIntent alt=TextIntent.parse("Bring up Blinkit and look for Dairy Milk");
+        expect(alt.kind==TextIntent.Kind.SEARCH&&alt.app.equals("blinkit")&&alt.body.equals("Dairy Milk"),"Alternative search");
+        ScreenFlow two=new ScreenFlow("open preferences then open alerts");
+        expect(two.next(screen(1,button(1,"Settings")),"",0).kind==TAP,"Synonym button");
+        expect(two.next(screen(1,button(1,"Settings")),"",100).kind==WAIT,"No double tap");
+        expect(two.next(screen(2,button(2,"Notifications")),"",200).id==2,"Second action on fresh screen");
+        expect(two.next(screen(3),"",300).kind==FINISH,"Two taps verified");
         expect(ScreenRules.navigationId("PRESS #12",13)==12,"valid node");
         expect(ScreenRules.navigationId("PRESS #12",12)==-1,"outside frame");
         expect(ScreenRules.navigationId("PRESS #1\nPRESS #2",3)==-1,"multiple actions");
