@@ -3,7 +3,8 @@ android {
     namespace 'com.mobilepilot.agent'
     compileSdk 35
     defaultConfig { applicationId 'com.mobilepilot.agent'; minSdk 30; targetSdk 35; versionCode 30; versionName '5.0'
-        ndk { abiFilters 'arm64-v8a' }
+        testInstrumentationRunner 'com.mobilepilot.agent.StartupSmoke'
+        ndk { abiFilters(project.hasProperty('emulatorSmoke') ? 'x86_64' : 'arm64-v8a') }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets { main { assets.srcDirs += rootProject.file('knowledge/instagram') } }
