@@ -11,7 +11,7 @@ android {
     androidResources { noCompress += ['onnx'] }
 }
 dependencies {
-    implementation 'io.github.webrtc-sdk:android:137.7151.00'
+    implementation 'io.github.webrtc-sdk:android:144.7559.14'
     implementation 'com.google.mlkit:text-recognition:16.0.1'
     implementation 'com.google.mediapipe:tasks-genai:0.10.27'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

@@ -23,12 +23,13 @@ adb start-server
 emulator -avd pilot -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/pilot-emu.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-# In CI only, log which native setup call was reached. No SDP or user input.
-for src in original/app/src/main/java/com/mobilepilot/agent/OpenAILive.java app/src/main/java/com/mobilepilot/agent/LivePeer.java; do
-  if test -f "$src"; then
-    sed -i -E '/^        [ ]*(factory=builder|pc=factory|pc.setAudio|mic=factory|source=factory|audio=factory|pc.addTrack|events=pc|pc.createOffer|device=JavaAudio)/i\            android.util.Log.i("PilotTest","native startup line " + new Throwable().getStackTrace()[0].getLineNumber());' "$src"
-  fi
-done
+# Diagnostic matrix in CI only. No SDP or user input.
+peer=app/src/main/java/com/mobilepilot/agent/LivePeer.java
+sed -i -e 's/onCreateSuccess(SessionDescription s){/onCreateSuccess(SessionDescription s){android.util.Log.i("PilotTest","Offer created");/' -e 's/onSetSuccess(){/onSetSuccess(){android.util.Log.i("PilotTest","Local description set");/' "$peer"
+if test -d original/app; then
+  cp -r app/src/. original/app/src/
+  sed 's/144.7559.14/137.7151.00/' app/build.gradle > original/app/build.gradle
+fi
 if test -d original/app; then
   gradle -p original --no-daemon -PemulatorSmoke :app:assembleDebug :app:assembleDebugAndroidTest
 fi
@@ -62,12 +63,12 @@ smoke() {
   grep -q 'pilot_startup_passed' /tmp/pilot-run.log
 }
 if test -d original/app; then
-  echo '=== Baseline 5.0 ==='
+  echo '=== Both factories on M137 ==='
   smoke original || echo 'Baseline failed, proceeding to candidate'
   adb shell settings delete secure enabled_accessibility_services
   adb uninstall com.mobilepilot.agent.test
   adb uninstall com.mobilepilot.agent
   adb shell wm dismiss-keyguard
 fi
-echo '=== Candidate ==='
+echo '=== Candidate M144 ==='
 smoke .

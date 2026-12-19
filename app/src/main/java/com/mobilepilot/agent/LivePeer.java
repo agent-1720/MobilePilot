@@ -47,8 +47,9 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
         device.setMicrophoneMute(true);
         device.setSpeakerMute(true);
         PeerConnectionFactory.Builder builder=PeerConnectionFactory.builder().setAudioDeviceModule(device);
-        // Even a send-only track negotiates capabilities in both directions.
-        if(video)builder.setVideoEncoderFactory(new SoftwareVideoEncoderFactory())
+        // Creating a Unified Plan offer queries codec capabilities in both directions.
+        // No video source or track is created without image sharing consent.
+        builder.setVideoEncoderFactory(new SoftwareVideoEncoderFactory())
             .setVideoDecoderFactory(new SoftwareVideoDecoderFactory());
         factory=builder.createPeerConnectionFactory();
         PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(Collections.emptyList());
