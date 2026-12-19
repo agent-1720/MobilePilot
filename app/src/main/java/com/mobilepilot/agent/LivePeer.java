@@ -24,7 +24,7 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
     private VideoTrack track;
     private DataChannel events;
     private boolean offered,recording,closed;
-    private final Runnable stalled=()->post(()->host.failure("Live audio disconnected"));
+    private final Runnable stalled=()->error("Live audio disconnected");
     LivePeer(LiveMediaService host){this.host=host;}
     private void post(Runnable r){host.post(this,r);}
     private void error(String why){post(()->host.failure(why));}
