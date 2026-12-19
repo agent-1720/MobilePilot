@@ -34,7 +34,7 @@ Choose Blinkit. Try “Open Blinkit and search for dairymilk”. Then try “Sea
 
 Run `sh tests/check.sh` with JDK 21 and Node.js 22 or newer. The suite uses synthetic screens, speech fragments and mock provider results. The GitHub Actions workflow also assembles a debug APK. Test the phone, network, installed app versions and real OpenAI account separately. The gateway enforces per-instance budgets plus a Netlify IP limit. Use project usage controls and rotate compromised credentials.
 
-The Android startup check runs on a disposable Android 16 emulator through the manual build workflow. It tests Live off, audio only, and audio with task frames. A closed loopback port simulates a connection failure after SDP generation. It checks that the pointer and **Type** still work and the service can stop between runs. It never uses real credentials or transmits test data to OpenAI. The x86_64 test build is separate from the ARM64 phone APK.
+The Android startup check runs on a disposable Android 16 emulator through the manual build workflow or a commit marked `[test startup]`. It tests Live off, audio only, and audio with task frames. A closed loopback port simulates a connection failure after SDP generation. An in-process test peer then provides a real WebRTC answer and sends synthetic session events. The check covers Mute, Type, fallback on remote closure, pointer availability and stopping between runs. It never uses real credentials or transmits test data to OpenAI. The x86_64 test build is separate from the ARM64 phone APK.
 
 ## Native offline mode
 

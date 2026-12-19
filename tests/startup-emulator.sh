@@ -23,16 +23,6 @@ adb start-server
 emulator -avd pilot -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/pilot-emu.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-# Diagnostic matrix in CI only. No SDP or user input.
-peer=app/src/main/java/com/mobilepilot/agent/LivePeer.java
-sed -i -e 's/onCreateSuccess(SessionDescription s){/onCreateSuccess(SessionDescription s){android.util.Log.i("PilotTest","Offer created");/' -e 's/onSetSuccess(){/onSetSuccess(){android.util.Log.i("PilotTest","Local description set");/' "$peer"
-if test -d original/app; then
-  cp -r app/src/. original/app/src/
-  sed 's/144.7559.14/137.7151.00/' app/build.gradle > original/app/build.gradle
-fi
-if test -d original/app; then
-  gradle -p original --no-daemon -PemulatorSmoke :app:assembleDebug :app:assembleDebugAndroidTest
-fi
 gradle --no-daemon -PemulatorSmoke :app:assembleDebug :app:assembleDebugAndroidTest
 for attempt in {1..75}; do
   if ! kill -0 "$pid" 2>/dev/null; then tail -45 /tmp/pilot-emu.log; exit 1; fi
@@ -43,32 +33,21 @@ adb shell getprop sys.boot_completed | grep -q 1 || { tail -45 /tmp/pilot-emu.lo
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-smoke() {
-  local base="$1"
-  adb install -t -g "$base/app/build/outputs/apk/debug/app-debug.apk"
-  adb install -t "$base/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
-  adb logcat -c
-  adb shell am instrument -w com.mobilepilot.agent.test/com.mobilepilot.agent.StartupSmoke > /tmp/pilot-run.log 2>&1 &
-  local checkpid=$!
-  # The emulator starts empty. Enable the service only here, after instrumentation starts.
-  sleep 4
-  adb shell settings put secure enabled_accessibility_services com.mobilepilot.agent/.PilotService
-  adb shell settings put secure accessibility_enabled 1
-  for attempt in {1..65}; do
-    if ! kill -0 "$checkpid" 2>/dev/null; then break; fi
-    sleep 2
-  done
-  cat /tmp/pilot-run.log
-  adb logcat -d -s PilotTest:I AndroidRuntime:E DEBUG:E libc:F rtc:E | tail -135
-  grep -q 'pilot_startup_passed' /tmp/pilot-run.log
-}
-if test -d original/app; then
-  echo '=== Both factories on M137 ==='
-  smoke original || echo 'Baseline failed, proceeding to candidate'
-  adb shell settings delete secure enabled_accessibility_services
-  adb uninstall com.mobilepilot.agent.test
-  adb uninstall com.mobilepilot.agent
-  adb shell wm dismiss-keyguard
-fi
-echo '=== Candidate M144 ==='
-smoke .
+adb install -t -g "app/build/outputs/apk/debug/app-debug.apk"
+adb install -t "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+adb logcat -c
+adb shell am instrument -w com.mobilepilot.agent.test/com.mobilepilot.agent.StartupSmoke > /tmp/pilot-run.log 2>&1 &
+checkpid=$!
+# The emulator starts empty. Enable the service only here, after instrumentation starts.
+sleep 4
+adb shell settings put secure enabled_accessibility_services com.mobilepilot.agent/.PilotService
+adb shell settings put secure accessibility_enabled 1
+for attempt in {1..65}; do
+  if ! kill -0 "$checkpid" 2>/dev/null; then break; fi
+  sleep 2
+done
+cat /tmp/pilot-run.log
+adb logcat -d -s PilotTest:I AndroidRuntime:E DEBUG:E libc:F rtc:E > /tmp/pilot-startup.log
+tail -135 /tmp/pilot-startup.log
+if grep -Eq 'Fatal signal .*bilepilot.agent|Fatal signal .*gent:live_media|FATAL EXCEPTION.*mobilepilot.agent' /tmp/pilot-startup.log; then exit 1; fi
+grep -q 'pilot_startup_passed' /tmp/pilot-run.log

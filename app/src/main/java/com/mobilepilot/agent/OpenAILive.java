@@ -67,7 +67,6 @@ final class OpenAILive implements ServiceConnection {
         if(exchange!=null)return;
         if(!sdp.startsWith("v=0")||sdp.length()>MAX_SDP){fallback("Invalid Live offer");return;}
         v.voiceStatus="Connecting Live";
-        v.liveOfferCreated=true;
         exchange=v.gateway.post("live",UniversalActions.obj("sdp",sdp),(result,error,retry)->{
             if(!current()||!v.active())return;
             if(result==null){fallback(error);return;}

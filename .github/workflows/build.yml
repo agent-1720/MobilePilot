@@ -29,18 +29,12 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
   startup:
-    if: github.ref_name == 'mobilepilot-live-startup' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[test startup]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        if: github.ref_name == 'mobilepilot-live-startup'
-        with:
-          ref: cedf17cd7b584cddcab5c3782e432070c4e40734
-          path: original
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:

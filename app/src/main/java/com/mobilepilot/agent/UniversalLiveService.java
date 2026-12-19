@@ -21,7 +21,7 @@ public class UniversalLiveService extends Service {
  static final String MODEL="gemini-3.8-live";
  final Handler h=new Handler(Looper.getMainLooper());
  final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local,ollama;
- boolean openai,phoneSpeech,liveOfferCreated;
+ boolean openai,phoneSpeech;
  String voiceStatus="Android speech";
  OpenAIClient gateway;
  OpenAILive live;

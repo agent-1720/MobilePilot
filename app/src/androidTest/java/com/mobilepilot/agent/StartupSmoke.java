@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /** Only for a fresh CI emulator. Exercise the actual consent dialog and native media setup.
- * The gateway is a closed port on loopback. No cloud account, real data or network is required. */
+ * The gateway is either a closed port on loopback or a local test peer. No cloud account, real data or network is required. */
 public final class StartupSmoke extends Instrumentation {
     private MainActivity main;
     @Override public void onCreate(Bundle options) {super.onCreate(options);start();}
@@ -25,6 +25,46 @@ public final class StartupSmoke extends Instrumentation {
             SystemClock.sleep(100);
         }while(SystemClock.elapsedRealtime()<end);
         throw new AssertionError(label);
+    }
+    private void connectTestPeer(){
+        try(LoopbackVoice peer=new LoopbackVoice(getTargetContext())){
+            runOnMainSync(()->{
+                UniversalLiveService s=UniversalLiveService.instance;
+                s.offline.close();
+                s.phoneSpeech=false;
+                s.muted=false;
+                // Reconnect within the test's already authorized voice + task images session.
+                // This interceptor answers requests locally. No production networking changes.
+                s.gateway=new OpenAIClient(s.client.newBuilder().addInterceptor(peer).build(),
+                    s.h,"https://127.0.0.1:65533","simulated-pairing-token-only-for-testing");
+                s.live=new OpenAILive(s,true);
+                s.live.start();
+            });
+            await("Live connected to local peer",18000,()->{
+                UniversalLiveService s=UniversalLiveService.instance;
+                return s!=null&&(s.voiceStatus.startsWith("Live voice")||s.phoneSpeech);
+            });
+            SystemClock.sleep(650);
+            runOnMainSync(()->{
+                UniversalLiveService s=UniversalLiveService.instance;
+                if(!s.active()||s.live==null||!s.voiceStatus.startsWith("Live voice"))
+                    throw new AssertionError("No Live session, status "+s.voiceStatus);
+                s.changeMute(true);
+                if(!s.muted)throw new AssertionError("Mute failed");
+                s.changeMute(false);
+                s.edit(true);
+                if(!s.muted||!s.editing())throw new AssertionError("Type failed to mute");
+                s.session.cancelTyping();s.edit(false);
+                if(s.muted)throw new AssertionError("Mic failed to resume");
+            });
+            if(!peer.send("session.closed"))throw new AssertionError("Session close failed");
+            await("Fallback after remote close",6000,()->{
+                UniversalLiveService s=UniversalLiveService.instance;
+                return s!=null&&s.live==null&&s.active()&&s.phoneSpeech
+                    &&s.voiceStatus.contains("Live session ended")&&s.pointer.isAttachedToWindow();
+            });
+            Log.i("PilotTest","Local WebRTC answer, data channel, Mute, Type and remote close passed");
+        }
     }
     private void startSession(boolean audio,boolean video) {
         Log.i("PilotTest","Start audio="+audio+" video="+video);
@@ -56,8 +96,13 @@ public final class StartupSmoke extends Instrumentation {
         runOnMainSync(()->{
             UniversalLiveService s=UniversalLiveService.instance;
             if(s==null||!s.active()||!s.pointer.isAttachedToWindow())throw new AssertionError("session ended early");
-            Log.i("PilotTest","Voice status "+s.voiceStatus+" offer="+s.liveOfferCreated);
-            if(s.liveOfferCreated!=audio)throw new AssertionError("Expected a Live SDP offer only in Live mode");
+            Log.i("PilotTest","Voice status "+s.voiceStatus);
+            if(audio?!s.voiceStatus.contains("Cannot reach the HTTPS gateway"):!s.voiceStatus.equals("Android speech"))
+                throw new AssertionError("Unexpected gateway or media status");
+        });
+        if(video)connectTestPeer();
+        runOnMainSync(()->{
+            UniversalLiveService s=UniversalLiveService.instance;
             s.toggleControls();s.edit(true);
             if(!s.editing())throw new AssertionError("Type not available");
             s.session.cancelTyping();s.edit(false);
@@ -69,6 +114,7 @@ public final class StartupSmoke extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            if(!android.os.Build.HARDWARE.matches("ranchu|goldfish"))throw new AssertionError("AVD only");
             main=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             await("Connected device control and foreground activity",20000,()->PilotService.instance!=null&&main.hasWindowFocus());
