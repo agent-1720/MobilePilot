@@ -28,13 +28,13 @@ final class LocalVoice {
     }
     void restart(){
         close();failures=0;
-        if(v.local&&!v.muted)v.h.postDelayed(listen,180);
+        if(v.phoneSpeech&&!v.muted)v.h.postDelayed(listen,180);
     }
     private void unavailable(String reason){
         close();v.muted=true;v.mute.setText("Mic on");v.showResult(reason+" · use Type or retry Mic on");
     }
     private void listen(){
-        if(!v.running||!v.local||v.muted||v.editing())return;
+        if(!v.running||!v.phoneSpeech||v.muted||v.editing())return;
         if(!v.active()){unavailable("Session locked or device control unavailable");return;}
         try{
             if(engine==null){

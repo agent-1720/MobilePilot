@@ -21,6 +21,14 @@ public class UniversalLiveService extends Service {
  static final String MODEL="gemini-3.8-live";
  final Handler h=new Handler(Looper.getMainLooper());
  final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local,ollama;
+ boolean openai,phoneSpeech;
+ OpenAIClient gateway;
+ OpenAILive live;
+ final Runnable guard=new Runnable(){public void run(){
+    if(!running)return;
+    if(!active()){stopSelf();return;}
+    h.postDelayed(this,350);
+ }};
  final LocalVoice offline=new LocalVoice(this);
  final GroqVoice voice=new GroqVoice(this);
  volatile boolean running,connected;
@@ -39,20 +47,34 @@ public class UniversalLiveService extends Service {
  if(running)return START_NOT_STICKY;
  key=i.getStringExtra("api_key");i.removeExtra("api_key");freefallMode=i.getBooleanExtra("freefall",true);
  ollama=i.getBooleanExtra("ollama",false);local=ollama||i.getBooleanExtra("local",false);groq=!local&&i.getBooleanExtra("groq",false);if(local||groq)freefallMode=true;
+ String origin=i.getStringExtra("gateway");i.removeExtra("gateway");
+ openai=origin!=null&&!origin.isEmpty();
+ if(openai){
+    if(local||groq||OpenAIClient.origin(origin).isEmpty()||!OpenAIClient.token(key)){stopSelf();return START_NOT_STICKY;}
+    freefallMode=true;
+ }
+ phoneSpeech=local||openai&&!i.getBooleanExtra("live_audio",false);
  ArrayList<String> apps=i.getStringArrayListExtra("scope");
  if((!local&&(key==null||key.trim().isEmpty()))||apps==null||apps.isEmpty()||PilotService.instance==null||Build.VERSION.SDK_INT<34||checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
  for(String p:apps)if(!PilotService.blocked(p)&&!p.equals(getPackageName()))scope.add(p);
- if(scope.isEmpty()){stopSelf();return START_NOT_STICKY;}planner.start(local?null:key);
+ if(scope.isEmpty()){stopSelf();return START_NOT_STICKY;}planner.start(local||openai?null:key);
  String extra=i.getStringExtra("router_key");i.removeExtra("router_key");
- if(!local&&!groq&&freefallMode&&extra!=null&&!extra.isEmpty())planner.routerKey=extra;
+ if(!openai&&!local&&!groq&&freefallMode&&extra!=null&&!extra.isEmpty())planner.routerKey=extra;
  actionDelay=Math.min(1000,Math.max(175,i.getIntExtra("pace",185)));gpuResize=i.getBooleanExtra("gpu_resize",true);
  preferences=UniversalActions.clean(i.getStringExtra("prefs")==null?"":i.getStringExtra("prefs"),300);
  NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("universal","MobilePilot live audio and screen",NotificationManager.IMPORTANCE_LOW));
  PendingIntent stop=PendingIntent.getService(this,3,new Intent(this,UniversalLiveService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
- startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(ollama?"Local Ollama · task screens and commands":local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
+ startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(openai?(phoneSpeech?"Android speech · OpenAI task screens":"OpenAI Live mic · selected task screens"):ollama?"Local Ollama · task screens and commands":local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
  instance=this;running=true;deadline=SystemClock.elapsedRealtime()+9*60*1000;
  if(!overlay()){stopSelf();return START_NOT_STICKY;}
  say("Connecting live AI…");h.postDelayed(()->stopSelf(),9*60*1000);
+ if(openai){
+    client=OpenAIClient.http();gateway=new OpenAIClient(client,h,origin,key);key=null;
+    connected=true;h.postDelayed(guard,350);
+    if(phoneSpeech){say("Android speech · OpenAI");offline.restart();}
+    else {live=new OpenAILive(this,i.getBooleanExtra("live_video",false));live.start();}
+    return START_NOT_STICKY;
+ }
  if(local){
     key=null;
     if(ollama)client=new OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
@@ -91,7 +113,7 @@ public class UniversalLiveService extends Service {
  String lastResult="";
  final Runnable dismiss=()->{if(!controls&&!editing())hideControls();};
  void stopTask(){
-    voice.cancel();if(local)offline.restart();
+    voice.cancel();if(live!=null)live.reset();if(phoneSpeech)offline.restart();
     session.interrupt(muted?"Paused":"Stopped · listening");
     hideControls();
  }
@@ -132,7 +154,7 @@ public class UniversalLiveService extends Service {
         buttons=new LinearLayout(p);buttons.setGravity(Gravity.CENTER_VERTICAL);header.addView(buttons);
         mute=control("Mute",0xffccddff,()->changeMute(!muted));buttons.addView(mute);
         buttons.addView(control("Type",0xffccddff,()->edit(true)));
-        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.lastSnapshot+"\n"+actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
+        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.lastSnapshot+"\n"+actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(openai?"\n"+(phoneSpeech?"Android speech":"GPT-Live")+" · "+planner.cloud.stats():"")+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
         buttons.addView(control("Stop",0xffffa7a7,this::stopTask));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);buttons.addView(end);
@@ -158,7 +180,7 @@ public class UniversalLiveService extends Service {
  }
  void changeMute(boolean next){
     if(!active())return;
-    voice.cancel();muted=next;if(local)offline.restart();mute.setText(muted?"Mic on":"Mute");
+    voice.cancel();muted=next;if(live!=null)live.syncMic();if(phoneSpeech)offline.restart();mute.setText(muted?"Mic on":"Mute");
     session.interrupt(muted?"Muted · Type to continue":"Listening…");
  }
  boolean editing(){return editor!=null&&editor.getVisibility()==View.VISIBLE;}
@@ -178,11 +200,12 @@ public class UniversalLiveService extends Service {
     }
     header.setVisibility(open?View.GONE:View.VISIBLE);editor.setVisibility(open?View.VISIBLE:View.GONE);
     wm.updateViewLayout(pill,panel);
+    if(live!=null)live.syncMic();
     if(open){
         prompt.requestFocus();
         prompt.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class)
             .showSoftInput(prompt,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT),160);
-    }else {hideControls();if(local)offline.restart();say(muted?"Muted · Type to continue":"Listening…");}
+    }else {hideControls();if(phoneSpeech)offline.restart();say(muted?"Muted · Type to continue":"Listening…");}
  }
  void submit(){
     String text=prompt.getText().toString().trim();
@@ -193,7 +216,7 @@ public class UniversalLiveService extends Service {
     edit(false);
     h.postDelayed(()->{
         if(active()&&!editing()){
-            muted=restore;if(local)offline.restart();
+            muted=restore;if(live!=null)live.syncMic();if(phoneSpeech)offline.restart();
             if(token==session.gate.token()&&session.gate.owner()==TurnGate.Owner.HEARING)session.typed(text);
         }
     },220);
@@ -249,5 +272,5 @@ public class UniversalLiveService extends Service {
     if(r!=null&&r.optString("id").startsWith("freefall-"))planner.result(results);
     else session.result(results);
  }
- @Override public void onDestroy(){running=false;connected=false;offline.close();voice.cancel();if((groq||ollama)&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pointer!=null&&wm!=null)try{wm.removeView(pointer);}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;connected=false;if(live!=null)live.close();live=null;gateway=null;offline.close();voice.cancel();if((openai||groq||ollama)&&client!=null){client.dispatcher().cancelAll();client.connectionPool().evictAll();}key=null;planner.shutdown();actions.shutdown();h.removeCallbacksAndMessages(null);WebSocket s=socket;if(s!=null)s.cancel();AudioRecord r=mic;if(r!=null)try{r.stop();}catch(Exception ignored){}if(pointer!=null&&wm!=null)try{wm.removeView(pointer);}catch(Exception ignored){}if(pill!=null&&wm!=null)try{wm.removeView(pill);}catch(Exception ignored){}instance=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }

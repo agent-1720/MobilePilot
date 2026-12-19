@@ -61,6 +61,7 @@ final class LiveSession {
         p.cancel();
         gate.hearing();acted=false;misses=0;launched="";
     }
+    void speechStart(){if(v.active()&&!v.muted)startTurn();}
     void typed(String text){
         if(!v.active()||text.trim().isEmpty())return;
         startTurn();phrase=text.trim();

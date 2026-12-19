@@ -18,3 +18,6 @@ java -m jdk.compiler/com.sun.tools.javac.Main -d "$out/local" "$src/Commands.jav
 java -cp "$out/local" com.mobilepilot.agent.LocalChecks
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$out/engine" -d "$out/tasks" "$src/CommunicationTask.java" tests/turns/JSONObject.java tests/turns/JSONArray.java tests/flows/Rect.java tests/tasks/*.java
 java -cp "$out/tasks:$out/engine" com.mobilepilot.agent.WorkflowChecks
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "$out/engine" -d "$out/cloud" "$src/CloudPolicy.java" "$src/LiveUtterance.java" tests/cloud/CloudChecks.java
+java -cp "$out/cloud:$out/engine" com.mobilepilot.agent.CloudChecks
+node --test backend/test/*.test.mjs

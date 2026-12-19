@@ -2,7 +2,7 @@ package com.mobilepilot.agent;
 import android.speech.*;
 import android.os.Bundle;
 class UniversalLiveService {
- boolean running=true,local=true,muted;
+ boolean running=true,phoneSpeech=true,muted;
  UniversalLiveService h=this, mute=this,session=this;
  Runnable job;int calls;
  boolean active(){return running;}

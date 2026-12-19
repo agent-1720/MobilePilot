@@ -198,6 +198,10 @@ final class UniversalActions {
     long time=SystemClock.elapsedRealtime();
     if(time-f.time>1800)return;
     latest=f;
+    if(v.live!=null&&v.live.wantsFrame()&&!hot()&&time-lastVideo>=1200){
+        lastVideo=time;
+        images.execute(()->LiveImage.convert(v,f,token));
+    }
     if(!v.freefallMode&&v.session.gate.owner()!=TurnGate.Owner.LOCAL&&time-lastVideo>=1000&&v.socket!=null&&v.socket.queueSize()<64000
         &&v.send(obj("realtimeInput",obj("video",obj("mimeType","image/jpeg","data",f.jpeg))))){lastVideo=time;stats.sent(f.jpeg.length());}
  }
@@ -605,7 +609,10 @@ final class UniversalActions {
     if(type!=AccessibilityEvent.TYPE_VIEW_CLICKED
        &&!(type==AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED&&str(event.getClassName()).contains("EditText")))return;
     if(v.editing()||event.getEventTime()<=lastPhoneAction+600)return;
-    if(v.planner.active()||!scrollPkg.isEmpty()||pointed!=null)v.session.interrupt("Paused · you have control");
+    if(v.planner.active()||!scrollPkg.isEmpty()||pointed!=null||v.live!=null&&v.session.gate.owner()==TurnGate.Owner.HEARING){
+        if(v.live!=null)v.live.reset();
+        v.session.interrupt("Paused · you have control");
+    }
  }
  boolean click(AccessibilityNodeInfo n){if(n==null)return false;for(int depth=0;depth<7&&n!=null;depth++,n=n.getParent()){if(!n.isVisibleToUser()||!n.isEnabled()||n.isPassword()||!v.scope.contains(str(n.getPackageName()))||forbiddenLabel(label(n)+" "+resource(n)))return false;if(canClick(n)){
     Rect b=new Rect();n.getBoundsInScreen(b);
