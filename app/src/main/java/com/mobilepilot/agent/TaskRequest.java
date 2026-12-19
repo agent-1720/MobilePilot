@@ -41,8 +41,9 @@ final class TaskRequest {
         if(!m.matches())return null;
         String body=m.group(3).trim();
         Matcher end=END_SEND.matcher(body);
-        boolean send=end.find();
-        if(send)body=body.substring(0,end.start());
+        boolean suffix=end.find();
+        boolean send=suffix||s.matches("(?i)^(?:(?:open |launch |go to |bring up |in |on )?g ?mail"+SEP+")?send .+");
+        if(suffix)body=body.substring(0,end.start());
         body=TextIntent.unquote(body);
         String subject=TextIntent.unquote(m.group(2));
         String to=m.group(1).trim();
@@ -50,12 +51,25 @@ final class TaskRequest {
            ||to.matches("(?i).*\\b(and|cc|bcc)\\b.*"))return null;
         return new TaskRequest(GMAIL,to,subject,body,send,0);
     }
+    static TaskRequest named(TextIntent ti){
+        if(ti.kind!=TextIntent.Kind.SEND||ti.recipient.isEmpty()||ti.recipient.matches("(?i).*(?:chat|conversation|thread| and | then |,|;).*"))return null;
+        String pkg=ti.app.equals("instagram")?INSTAGRAM:ti.app.equals("whatsapp")?WHATSAPP:"";
+        return pkg.isEmpty()?null:new TaskRequest(pkg,ti.recipient,"",ti.body,true,-1);
+    }
+    static String resolve(String name){
+        String result=name.trim();
+        if(result.contains(" at ")||result.contains("@")){
+            result=result.replaceAll("(?i)\\s+at(?: the rate)?\\s+|\\s*@\\s*","@")
+                .replaceAll("(?i)\\s+dot\\s+|\\s*\\.\\s*",".");
+        }
+        return address(result)?result:"";
+    }
     static boolean address(String s){return s.matches("[a-zA-Z0-9._+%-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}");}
     static String aliasKey(String s){return s.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");}
     static boolean title(String pkg,String id){
         String r=TextIntent.tail(id);
         if(WHATSAPP.equals(pkg))return r.matches("conversations_row_contact_name|conversation_row_contact_name|conversation_contact_name_text|conversations_row_name");
-        return INSTAGRAM.equals(pkg)&&r.matches("(?:row_)?(?:direct_)?(?:inbox_)?thread_(?:title|name|username)(?:_text)?|direct_inbox_row_title|inbox_row_title|row_inbox_(?:username|title|thread_name)|direct_inbox_thread_name");
+        return INSTAGRAM.equals(pkg)&&r.matches("(?:row_(?:direct_)?(?:inbox_)?|direct_inbox_|inbox_)thread_(?:title|name|username)(?:_text)?|direct_inbox_row_title|inbox_row_title|row_inbox_(?:username|title|thread_name|primary_name)|direct_inbox_thread_name");
     }
     static boolean mailMatches(String email,String subject,String body,List<String> recipients,List<String> subjects,List<String> bodies){
         return address(email)&&recipients.size()==1&&email.equalsIgnoreCase(recipients.get(0).trim())

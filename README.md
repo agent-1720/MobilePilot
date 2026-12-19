@@ -1,12 +1,26 @@
-# MobilePilot 4.0 · Native offline Android control
+# MobilePilot 4.2 · Android voice control
 
-On Android 14 or newer enable device control, choose allowed apps, keep Native offline selected and start a session. Use Type if on-device speech is unavailable. Stop cancels pending actions and × ends the session. Close any existing Termux Ollama server separately.
+On Android 14 or newer, enable **Device control**, choose each app you want to operate, select **Native offline**, and start the session. The app requests microphone access. This build uses Android Accessibility. No root, remote inference server or model download is needed for the examples below. The target apps can still need internet access.
 
-Try “Open Blinkit and search for Dairy Milk”. Text entry needs an accessible editable field. Try “Read screen” in a selected app for a single local Latin-script OCR scan. Results are shown in the overlay. Restricted or changing windows can block results.
+## Pointer
 
-Optional reasoning uses the Android gemma3-1b-it-int4.task from https://huggingface.co/litert-community/Gemma3-1B-IT. Import only trusted weights. The model is copied into private storage. Clearing app data removes it along with settings. An unmatched request can ask Gemma about visible UI labels or suggest one navigation button. Native validation checks the node before tapping. Model responses cannot directly type or send. A changed screen alone does not prove completion.
+Drag the pointer to move it. Tap it for **Mute**, **Type**, **Stats**, **Stop**, and **×**. Hold the pointer to cancel a task. Stop cancels the current task, and × ends the nine-minute session. Android’s foreground notification can also end the session. Results appear briefly. Tap the pointer to reopen them. After dragging over one accessible control, say “tap here” within 20 seconds. A moved or ambiguous control may be rejected.
 
-Heavy work is skipped on battery saver, moderate thermal status or low available RAM. Stop and timeout invalidate results. An in-flight native inference may continue until it returns. No device speed or battery figures are implied by the JVM tests.
+## Test the workflows
+
+Use your own test accounts. Explicit send commands can dispatch immediately without confirmation. To test a draft, leave off “and send”. Stop cannot undo an action that has already been dispatched.
+
+- **Gmail** — Choose **Set Gmail recipient name** to associate a spoken name with a full address on this phone. Alternatively supply the full email address. “Open Gmail and compose a new mail to Alex and the subject is welcome and the body is Hello Alex” opens a draft via a Gmail-specific mailto intent. Add “and send” to request sending. The exact address, subject, body and unique Send control must be accessible. If the address is hidden in a contact chip, other recipients appear, the body contains a signature, or verification fails, check the draft manually. No inferred domain or address book upload. The local alias can be removed with **Forget name**.
+- **Instagram / WhatsApp** — “Open Instagram go to chats and send hi to 3rd chat” uses the third visible conversation title from the top, including pinned rows. Only recognized inbox title IDs are counted. A changing list, duplicate name, existing draft, different header or unavailable composer stops the task. Titles can differ from what you see. Use a named recipient where possible. “Send hi to Alex on WhatsApp” can use an already open verified chat or an exact visible title. A Send tap is not proof of delivery.
+- **Search** — “Open Blinkit and search for dairymilk” uses the installed app label or package and the current screen. MobilePilot can tap two different search controls and verify text entry. “Open Blinkit and search for dairy milk and read the results” shows matching visible text in the overlay. “Search for coffee then open Coffee beans” requires a unique visible named match in the same app. No purchases.
+- **Navigation** — “Scroll to Support then open Support” looks down one accessible list by up to four scroll actions. “Read screen” takes a single temporary, selected-window screenshot for on-device Latin-script OCR.
+- **Speech** — Offline recognition can wait briefly for unfinished phrases. If a task fails, try the same words with **Type**. Check the result in the pointer menu to distinguish speech, target, and verification failures.
+
+## Optional Gemma
+
+Use the Android gemma3-1b-it-int4.task from https://huggingface.co/litert-community/Gemma3-1B-IT. Import only trusted weights. Import copies the file into private storage. Compatibility is checked on first use. Stats shows whether a file is present. For unfamiliar requests the model can suggest one step at a time (open a named selected app, navigate to a control, scroll a list, search for text from the request, or answer). It sees compact UI text. Each action is validated against the active app. A model response cannot directly send email or messages. Busy or stale results are discarded. The agent stops on repeated screens or after four model observations.
+
+Heavy work is skipped on battery saver, moderate thermal status or low available RAM. An in-flight native inference may continue after cancellation until it returns. No phone speed or battery benchmarks are implied by the JVM checks. The checks include synthetic Gmail drafts and chat screens. Real Android apps can change labels and UI structure or withhold accessibility data. A debug build signed with a different certificate may not install over a previous version.
 
 ## Optional legacy Ollama mode
 
@@ -19,12 +33,6 @@ OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=4096 OLLAMA_NUM_PARALLEL=1 oll
 ```
 
 In a second Termux session run `ollama pull qwen3-vl:2b` and verify with `ollama list`. Leave the server running. Only use your own trusted server as the loopback port is unauthenticated. Select Ollama in MobilePilot. Try asking what is on an authorized app screen. Stats counts planner calls. Test without network after the download. The phone may suspend Termux or lack RAM. No device benchmarks yet. No API key or cloud fallback. Local mode below remains available separately.
-
-## Rules-only mode
-
-Select Local for rules only. Select apps, enable accessibility, grant microphone access and start. Android on-device speech tries English (India), then English (US) if unavailable. Use Type if your device lacks the service or language pack. Sessions last nine minutes. Mute, Stop and × remain available.
-
-Local mode skips screenshots and cloud requests. It uses rules and accessible controls. Try Open Clock, Go back, Open Blinkit and search for Dairy Milk, or Type hello in a focused field. Entering a query does not guarantee results. Open the intended conversation before sending. Online apps still need connectivity. No general-purpose offline vision model is bundled. Test offline with Clock in airplane mode, then check Stats for zero planner calls.
 
 ## Optional cloud modes
 
@@ -42,13 +50,13 @@ Local commands run first. Groq Qwen 3.8 27B receives the selected task screensho
 2. Open MobilePilot and enter your Groq key for Groq mode or a Gemini key for Google modes. Never put API keys in source code, issues or screenshots. Choose **Enable device control** and enable MobilePilot only if you trust the build. Use Android's supported permission flow.
 3. Choose the apps you want the agent to observe and control. For the examples below, select Instagram, Clock and Calendar. The optional Groq mode uses a single Groq Console key.
 4. Pick a speed, optionally add a preference such as “Use short answers”, then tap **Start agent**. Review sharing and microphone access. Wait for the listening indicator.
-5. Speak naturally or tap **Type** in the floating bar. Tap the status to expand or collapse an answer. Hold it to move the bar to the opposite edge.
+5. Speak naturally or tap the pointer and choose **Type**.
 
 ## Search, typing and messaging (3.4)
 
 Select the target app before starting. **Open Blinkit and search for dairymilk** and **Search for Dairy Milk on Blinkit** resolve the app by its installed display name. The local agent attempts launch, search-control navigation and verified typing before using any vision planner request. Search spelling comparisons tolerate space and capitalization changes, but the original spoken query is dispatched; messages still require exact text. If a custom search widget exposes no usable controls, visual reasoning may still be required. Try **Search for travel reels on Instagram**, **Type Hello there!** in a focused or unique text field, **Send Hello there! in this chat**, or **Send Hello there! to Raju on WhatsApp**. The local text engine preserves the supplied payload, tries Android accessibility text entry, verifies the field contents, and uses Android's accessibility input connection as a fallback only when the focused editor is empty. Search submission uses the editor's advertised Search action, never a generic Enter key. If the app has live results, entering the query may be sufficient.
 
-Explicit send is currently limited to recognized chat composers in Instagram and WhatsApp, with one matching Send control and the exact requested text. A named recipient also needs a matching conversation header. An existing different draft is preserved. One dispatch is allowed per task; delivery is not verified. No per-message confirmation is required, but an unsupported or ambiguous target stops. Select and use a test account first. Chat screens can be analyzed by the configured AI provider during explicit text tasks; avoid private conversations. Passwords, payment screens, attachments and other restricted actions remain blocked.
+Chat sends require recognized composers in Instagram and WhatsApp, with one matching Send control and the exact requested text. A named recipient also needs a matching conversation header. An existing different draft is preserved. One dispatch is allowed per task; delivery is not verified. No per-message confirmation is required, but an unsupported or ambiguous target stops. Select and use a test account first. Chat screens can be analyzed by the configured AI provider during explicit text tasks; avoid private conversations. Passwords, payment screens, attachments and other restricted actions remain blocked.
 
 The 3.4 regression suite covers intent parsing and policy decisions; real keyboard/recipient matching and latency require Android device testing.
 
@@ -62,7 +70,7 @@ GPU screen resizing is enabled by default. The app uses Android HardwareRenderer
 
 Accessibility events wake local navigation and trigger coalesced captures, while a periodic heartbeat covers UI changes without events. One capture can be in flight. In power saver or severe thermal throttling, GPU resizing is paused and capture starts are spaced at least 1.8 seconds apart. The normal minimum interval is 300 ms and live video upload remains capped at one frame per second. Audio chunks are 50 ms; audio, screenshot encoding and provider calls use separate execution paths. All taps still use fresh target checks.
 
-Tap **Stats** on the floating bar to see session averages for UI collection, screenshot callback time, resizing/encoding and click dispatch, as well as GPU/CPU frame counts and image bytes uploaded via the live socket. These are measured on the phone; they do not include network/model reasoning in click or image timings. They are not frame rate or whole-task latency. Results can vary by Android skin and temperature.
+Tap the pointer and choose **Stats** to see session averages for UI collection, screenshot callback time, resizing/encoding and click dispatch, as well as GPU/CPU frame counts and image bytes uploaded via the live socket. These are measured on the phone; they do not include network/model reasoning in click or image timings. They are not frame rate or whole-task latency. Results can vary by Android skin and temperature.
 
 See [performance notes](PERFORMANCE.md) for the benchmark method and remaining device validation.
 
@@ -76,7 +84,7 @@ The phone looks for named controls in the current app. For a sequence like **Ope
 | Gemini 3.8 Flash | Gemini 3.5 Transcribe Live | Screenshots and controls during tasks. Both Gemini modes use Gemini 3.5 Flash Lite to check proposed model completions. |
 | Qwen3-VL 8B | Gemini 3.5 Transcribe Live | [Qwen3-VL-8B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) receives task images and text through [OpenRouter](https://openrouter.ai/qwen/qwen3-vl-8b-instruct). Add a separate OpenRouter key. This is hosted inference. No weights ship in the APK. |
 
-Fast mode uses a 185 ms wait for common actions. App loading, recognition and model calls add time. The floating bar reports the elapsed time for a completed task starting when the app accepted the command. It excludes the time spent speaking and waiting for transcription. Type a command to isolate recognition issues.
+Fast mode uses a 185 ms wait for common actions. App loading, recognition and model calls add time. The result card reports the elapsed time for a completed task starting when the app accepted the command. It excludes the time spent speaking and waiting for transcription. Type a command to isolate recognition issues.
 
 ## Commands to try
 
@@ -90,7 +98,7 @@ Fast mode uses a 185 ms wait for common actions. App loading, recognition and mo
 | Show likes | Look for the list of people who liked a post. |
 | Point to comments • Circle search • Draw an arrow to search | Mark the identified control for up to 20 seconds. A tap requires a separate instruction. |
 | Tap here | Use the marked control or accessibility focus. The app checks the current window and target again. It cannot tell where you are looking. |
-| Show a note Check the dates | Display a temporary note on the bar. Tap the note or say “Clear note” to remove it. |
+| Show a note Check the dates | Display a temporary note in the pointer menu. Tap the note or say “Clear note” to remove it. |
 | Open Calendar and explain this month’s dates | Open the selected calendar. The model can inspect visible labels, navigate for more evidence and return a text answer. It has no calendar database access. |
 | Scroll until I say stop • Stop | Start repeated scrolling, then cancel. Scroll also stops if the selected app changes. |
 | Close this app | Return to Android Home. The previous app may continue running in the background. |

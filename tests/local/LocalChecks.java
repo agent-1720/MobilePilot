@@ -9,7 +9,7 @@ class UniversalLiveService {
  boolean editing(){return false;}
  void typed(String t){calls++;}
  void setText(String t){} void showResult(String t){} void say(String t){} void interrupt(String t){}
- void removeCallbacks(Runnable r){job=null;}
+ void removeCallbacks(Runnable r){if(job==r)job=null;}
  void postDelayed(Runnable r,int ms){job=r;}
  void run(){Runnable r=job;job=null;r.run();}
 }

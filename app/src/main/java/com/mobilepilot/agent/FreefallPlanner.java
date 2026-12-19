@@ -97,6 +97,12 @@ final class FreefallPlanner {
     a.speechUntil=taskEnd;a.steps=0;turn=0;failures=0;unchanged=0;
     v.say("● "+UniversalActions.clean(goal,75));
     TaskRequest work=TaskRequest.parse(goal);
+    if(work==null&&q.matches("^(?:go to chats and )?send .+ (?:to|in) (?:the )?(?:[1-5](?:st|nd|rd|th)?|first|second|third|fourth|fifth) (?:chat|conversation|thread)$")){
+        String current=a.pkg(a.root());
+        if(TaskRequest.INSTAGRAM.equals(current))work=TaskRequest.parse("Instagram "+goal);
+        if(TaskRequest.WHATSAPP.equals(current))work=TaskRequest.parse("WhatsApp "+goal);
+    }
+    if(work==null&&v.local&&!v.ollama)work=TaskRequest.named(textIntent);
     if(work!=null){
         a.unpoint();
         communication=new CommunicationTask(this,work);

@@ -12,8 +12,15 @@ final class LocalVoice {
     private int epoch,failures;
     private String language="en-IN";
     private final Runnable listen=this::listen;
+    private final SpokenRequest partial=new SpokenRequest();
+    private final Runnable expire=this::expirePending;
+    private void expirePending(){
+        if(!partial.waiting())return;
+        partial.clear();v.showResult("Incomplete request · try again or use Type");
+    }
     LocalVoice(UniversalLiveService service){v=service;}
     void close(){
+        partial.clear();v.h.removeCallbacks(expire);
         epoch++;
         v.h.removeCallbacks(listen);
         SpeechRecognizer old=engine;engine=null;
@@ -40,7 +47,12 @@ final class LocalVoice {
                 void next(int delay){epoch++;v.h.postDelayed(listen,delay);}
                 public void onReadyForSpeech(Bundle b){}
                 public void onBeginningOfSpeech(){
-                    if(valid())v.session.interrupt("Listening on device…");
+                    if(valid()){
+                        if(partial.waiting()){
+                            v.h.removeCallbacks(expire);v.h.postDelayed(expire,15000);
+                        }
+                        v.session.interrupt("Listening on device…");
+                    }
                 }
                 public void onRmsChanged(float rms){}
                 public void onBufferReceived(byte[] b){}
@@ -52,9 +64,14 @@ final class LocalVoice {
                     ArrayList<String> lines=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     failures=0;next(180);
                     if(lines!=null&&!lines.isEmpty()&&lines.get(0)!=null){
-                        String text=lines.get(0).trim();
-                        if(text.length()>500)v.say("Command too long");
-                        else if(!text.isEmpty())v.session.typed(text);
+                        String line=lines.get(0).trim();
+                        if(line.isEmpty())return;
+                        String text=partial.accept(line);
+                        v.h.removeCallbacks(expire);
+                        if(text.length()>500)v.showResult("Command too long");
+                        else if(partial.waiting()){
+                            v.say("Listening for the rest…");v.h.postDelayed(expire,4200);
+                        }else if(!text.isEmpty())v.session.typed(text);
                     }
                 }
                 public void onError(int code){
@@ -70,6 +87,7 @@ final class LocalVoice {
             engine.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,language)
+                .putExtra("android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS",1350L)
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false));
         }catch(Exception e){unavailable("Offline recognition could not start");}

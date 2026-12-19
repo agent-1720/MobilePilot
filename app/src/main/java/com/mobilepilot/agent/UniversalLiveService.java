@@ -132,7 +132,7 @@ public class UniversalLiveService extends Service {
         buttons=new LinearLayout(p);buttons.setGravity(Gravity.CENTER_VERTICAL);header.addView(buttons);
         mute=control("Mute",0xffccddff,()->changeMute(!muted));buttons.addView(mute);
         buttons.addView(control("Type",0xffccddff,()->edit(true)));
-        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
+        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.lastSnapshot+"\n"+actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
         buttons.addView(control("Stop",0xffffa7a7,this::stopTask));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);buttons.addView(end);

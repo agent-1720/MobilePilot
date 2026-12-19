@@ -30,7 +30,7 @@ final class CommunicationTask {
         if(task.chat==0){compose();return;}
         // The temporary request permits selected chat inspection only. No generic text
         // planning runs until a row is bound to its matching conversation header.
-        p.textIntent=TextIntent.create(TextIntent.Kind.SEND,task.body,"",appName());
+        p.textIntent=TextIntent.create(TextIntent.Kind.SEND,task.body,task.to,appName());
         if(p.textIntent==TextIntent.NONE){p.finish("Unsupported message");return;}
         if(!p.v.session.openedRecently(task.pkg)&&!a.launch(task.pkg)){
             p.finish("Could not launch "+appName());return;
@@ -60,7 +60,8 @@ final class CommunicationTask {
     }
     void compose(){
         String name=task.to;
-        address=TaskRequest.address(name)?name:p.v.getSharedPreferences("mailNames",0).getString(TaskRequest.aliasKey(name),"");
+        address=TaskRequest.resolve(name);
+        if(address.isEmpty())address=p.v.getSharedPreferences("mailNames",0).getString(TaskRequest.aliasKey(name),"");
         if(!TaskRequest.address(address)){
             p.finish("No exact address for "+clean(name,60)+". Use Set Gmail recipient name or say the full address.");return;
         }
@@ -128,6 +129,11 @@ final class CommunicationTask {
         p.finish(sent?"Gmail Send tapped · delivery unverified":"Gmail send uncertain · check Sent");
     }
     void inspectChat(Frame f){
+        if(!openedChat&&task.chat<0&&a.recipientVisible(f,p.textIntent)){
+            for(Node n:f.nodes)if(n.json.optBoolean("editable")&&a.composer(a.node(f,n.index))){
+                openedChat=true;p.boundTextPackage=task.pkg;break;
+            }
+        }
         if(openedChat){
             if(!a.recipientVisible(f,p.textIntent)){
                 if(writing){p.finish("Chat changed · stopped before Send");return;}
@@ -169,9 +175,9 @@ final class CommunicationTask {
             candidates.add(new ChatRows.Row(item.owner,item.index,item.box.centerY(),item.json.optString("label")));
         }
         if(!candidates.isEmpty()||rows.snapshotExists()){
-            ChatRows.Row chosen=rows.stable(candidates,task.chat,"",f.window,SystemClock.elapsedRealtime());
+            ChatRows.Row chosen=rows.stable(candidates,task.chat,task.to,f.window,SystemClock.elapsedRealtime());
             if(rows.ambiguous){p.finish("Chat order changed or name is ambiguous · stopped");return;}
-            if(chosen==null){reason="Can't verify chat "+task.chat+" in the visible inbox";await();return;}
+            if(chosen==null){reason=task.chat>0?"Can't verify chat "+task.chat+" in the visible inbox":"No unique matching contact in visible chats";await();return;}
             Frame fresh=a.localScreen();
             if(fresh==null||fresh.window!=f.window||!task.pkg.equals(fresh.pkg)||fresh.stamp()!=f.stamp()){
                 p.finish("Inbox changed · stopped");return;

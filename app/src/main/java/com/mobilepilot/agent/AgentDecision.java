@@ -26,7 +26,7 @@ final class AgentDecision {
         return !semantic.isEmpty()||key.matches("settings|settings and privacy|help|help center|about|more actions|all apps|all categories|categories|saved|bookmarks|recent|recents|search and explore|search here|browse|tools|updates|activity|your activity|your profile|my profile|view more|see more|next week|previous week|next day|previous day");
     }
     static AgentDecision parse(String raw,String request,int appCount,int nodes){
-        String line=raw.trim().replaceFirst("^"+Pattern.quote("~~~")+"\n","").replaceFirst("\n~~~$","");
+        String line=raw.trim();
         if(line.isEmpty()||line.length()>700||line.contains("\n")||line.contains("\r"))return INVALID;
         Matcher num=Pattern.compile("(?i)^(OPEN|PRESS) #?([0-9]{1,3})$").matcher(line);
         if(num.matches()){
