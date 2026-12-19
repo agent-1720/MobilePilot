@@ -43,6 +43,9 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
                 }
                 public void onWebRtcAudioRecordError(String ignored){error("Live recording interrupted");}
             }).createAudioDeviceModule();
+        // Silence the local audio device and track until Live accepts the session.
+        device.setMicrophoneMute(true);
+        device.setSpeakerMute(true);
         PeerConnectionFactory.Builder builder=PeerConnectionFactory.builder().setAudioDeviceModule(device);
         // Even a send-only track negotiates capabilities in both directions.
         if(video)builder.setVideoEncoderFactory(new SoftwareVideoEncoderFactory())
@@ -52,8 +55,6 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
         config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;
         pc=factory.createPeerConnection(config,this);
         if(pc==null)throw new IllegalStateException();
-        pc.setAudioPlayout(false);
-        pc.setAudioRecording(false);
         source=factory.createAudioSource(new MediaConstraints());
         audio=factory.createAudioTrack("pilot-mic",source);
         audio.setEnabled(false);
@@ -91,8 +92,9 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
     void microphone(boolean on){
         if(recording==on)return;
         recording=on;
+        if(!on)device.setMicrophoneMute(true);
         audio.setEnabled(on);
-        pc.setAudioRecording(on);
+        if(on)device.setMicrophoneMute(false);
     }
     void image(byte[] yuv,int w,int height){
         if(!recording||frames==null||yuv==null||!validImage(w,height,yuv.length))return;
@@ -135,7 +137,7 @@ final class LivePeer implements PeerConnection.Observer, DataChannel.Observer {
         if(closed)return;
         closed=true;h.removeCallbacks(stalled);
         if(audio!=null)safely(()->audio.setEnabled(false));
-        if(pc!=null)safely(()->pc.setAudioRecording(false));
+        if(device!=null)safely(()->device.setMicrophoneMute(true));
         if(events!=null){
             safely(events::unregisterObserver);
             safely(events::dispose);

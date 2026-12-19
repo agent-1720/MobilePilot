@@ -23,6 +23,12 @@ adb start-server
 emulator -avd pilot -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/pilot-emu.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
+# In CI only, log which native setup call was reached. No SDP or user input.
+for src in original/app/src/main/java/com/mobilepilot/agent/OpenAILive.java app/src/main/java/com/mobilepilot/agent/LivePeer.java; do
+  if test -f "$src"; then
+    sed -i -E '/^        [ ]*(factory=builder|pc=factory|pc.setAudio|mic=factory|source=factory|audio=factory|pc.addTrack|events=pc|pc.createOffer|device=JavaAudio)/i\            android.util.Log.i("PilotTest","native startup line " + new Throwable().getStackTrace()[0].getLineNumber());' "$src"
+  fi
+done
 if test -d original/app; then
   gradle -p original --no-daemon -PemulatorSmoke :app:assembleDebug :app:assembleDebugAndroidTest
 fi

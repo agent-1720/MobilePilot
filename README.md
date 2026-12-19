@@ -1,6 +1,14 @@
-# MobilePilot 5.0 · Android voice and screen control
+# MobilePilot 5.0.1 · Android voice and screen control
 
 **OpenAI · Advanced** uses a paired HTTPS server, Android Accessibility and a floating pointer. The app supports Android 14 or later on ARM64. No root, Termux, downloaded model or PC is required. Android speech with the cloud planner is available if you leave GPT-Live off. Native offline mode remains available separately.
+
+## If Start agent closes the app
+
+With **OpenAI · Advanced** selected, turn off **GPT-Live voice** and try **Start agent**. The pointer can still take typed requests, Android can provide on-device speech, and the cloud planner can use authorized task screens. To test Live separately, enable voice first and leave **Also share task images with GPT-Live** off. End the session with **×** after each test.
+
+Version 5.0.1 runs WebRTC in a private Android process. It sets up both video codec factories for optional task images. If the native connection stops, the phone cancels unfinished speech and tries Android recognition. The pointer's **Stats** button shows the voice mode and the reason for a fallback. Pairing and Android actions stay in the main process.
+
+**Updating from a debug APK** — Before uninstalling, make sure you can recover the original phone token and any saved recipient aliases. A fresh debug signature can require uninstalling the old test build, which erases its local pairing. After a fresh install, enter your existing HTTPS gateway and matching phone token and tap **Test connection**. If the token isn't available, create a fresh phone token, update only `MOBILEPILOT_TOKEN` on the same gateway and redeploy. Leave `OPENAI_API_KEY` unchanged. Re-enable device control and reselect the apps.
 
 ## Set up from your phone
 
@@ -25,6 +33,8 @@ Choose Blinkit. Try “Open Blinkit and search for dairymilk”. Then try “Sea
 ## Checks
 
 Run `sh tests/check.sh` with JDK 21 and Node.js 22 or newer. The suite uses synthetic screens, speech fragments and mock provider results. The GitHub Actions workflow also assembles a debug APK. Test the phone, network, installed app versions and real OpenAI account separately. The gateway enforces per-instance budgets plus a Netlify IP limit. Use project usage controls and rotate compromised credentials.
+
+The Android startup check runs on a disposable Android 16 emulator through the manual build workflow. It tests Live off, audio only, and audio with task frames. A closed loopback port simulates a connection failure after SDP generation. It checks that the pointer and **Type** still work and the service can stop between runs. It never uses real credentials or transmits test data to OpenAI. The x86_64 test build is separate from the ARM64 phone APK.
 
 ## Native offline mode
 
