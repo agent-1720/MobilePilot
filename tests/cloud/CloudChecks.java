@@ -50,6 +50,14 @@ public final class CloudChecks {
         check(u.executable()&&TaskRequest.parse(u.line()).send);
         check(LiveUtterance.stop("Stop!")&&LiveUtterance.stop("End session"));
         check(!LiveUtterance.stop("Open Clock and stop the timer"));
+        check(LiveMediaProtocol.validImage(384,848,488448));
+        check(!LiveMediaProtocol.validImage(384,1024,589824));
+        check(!LiveMediaProtocol.validImage(384,848,100));
+        check(!LiveMediaProtocol.validImage(385,849,490297));
+        check(!LiveMediaProtocol.validImage(Integer.MAX_VALUE,Integer.MAX_VALUE,64));
+        check(LiveMediaProtocol.incoming("session.input_transcript.delta"));
+        check(!LiveMediaProtocol.incoming("session.output_transcript.delta"));
+        check(!LiveMediaProtocol.incoming("response.function_call_arguments.done"));
         System.out.println(count+" cloud policy and transcript checks passed");
     }
 }

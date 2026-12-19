@@ -56,6 +56,8 @@ public final class StartupSmoke extends Instrumentation {
         runOnMainSync(()->{
             UniversalLiveService s=UniversalLiveService.instance;
             if(s==null||!s.active()||!s.pointer.isAttachedToWindow())throw new AssertionError("session ended early");
+            Log.i("PilotTest","Voice status "+s.voiceStatus+" offer="+s.liveOfferCreated);
+            if(s.liveOfferCreated!=audio)throw new AssertionError("Expected a Live SDP offer only in Live mode");
             s.toggleControls();s.edit(true);
             if(!s.editing())throw new AssertionError("Type not available");
             s.session.cancelTyping();s.edit(false);

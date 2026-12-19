@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.mobilepilot.agent'
     compileSdk 35
-    defaultConfig { applicationId 'com.mobilepilot.agent'; minSdk 30; targetSdk 35; versionCode 30; versionName '5.0'
+    defaultConfig { applicationId 'com.mobilepilot.agent'; minSdk 30; targetSdk 35; versionCode 31; versionName '5.0.1'
         testInstrumentationRunner 'com.mobilepilot.agent.StartupSmoke'
         ndk { abiFilters(project.hasProperty('emulatorSmoke') ? 'x86_64' : 'arm64-v8a') }
     }

@@ -15,7 +15,12 @@ emulator -avd pilot -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 gradle --no-daemon -PemulatorSmoke :app:assembleDebug :app:assembleDebugAndroidTest
-timeout 150 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -45 /tmp/pilot-emu.log; exit 1; }
+for attempt in {1..75}; do
+  if ! kill -0 "$pid" 2>/dev/null; then tail -45 /tmp/pilot-emu.log; exit 1; fi
+  if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+  sleep 2
+done
+adb shell getprop sys.boot_completed | grep -q 1 || { tail -45 /tmp/pilot-emu.log; exit 1; }
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
