@@ -22,6 +22,16 @@ public class UniversalLiveService extends Service {
  final Handler h=new Handler(Looper.getMainLooper());
  final UniversalActions actions=new UniversalActions(this); final FreefallPlanner planner=new FreefallPlanner(this); boolean freefallMode,groq,local,ollama;
  boolean openai,phoneSpeech;
+ String voiceStatus="Android speech";
+ private Notification.Builder sessionNotice;
+ void liveUnavailable(String reason){
+    voiceStatus="Android speech · "+reason;
+    if(sessionNotice==null)return;
+    try{
+        getSystemService(NotificationManager.class).notify(51,sessionNotice
+            .setContentText("Live disconnected · Android speech or Type · OpenAI task screens").build());
+    }catch(SecurityException ignored){} // A notification permission change must not block fallback.
+ }
  OpenAIClient gateway;
  OpenAILive live;
  final Runnable guard=new Runnable(){public void run(){
@@ -64,7 +74,8 @@ public class UniversalLiveService extends Service {
  preferences=UniversalActions.clean(i.getStringExtra("prefs")==null?"":i.getStringExtra("prefs"),300);
  NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("universal","MobilePilot live audio and screen",NotificationManager.IMPORTANCE_LOW));
  PendingIntent stop=PendingIntent.getService(this,3,new Intent(this,UniversalLiveService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
- startForeground(51,new Notification.Builder(this,"universal").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(openai?(phoneSpeech?"Android speech · OpenAI task screens":"OpenAI Live mic · selected task screens"):ollama?"Local Ollama · task screens and commands":local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop).build());
+ sessionNotice=new Notification.Builder(this,"universal").setOnlyAlertOnce(true).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MobilePilot · live AI agent").setContentText(openai?(phoneSpeech?"Android speech · OpenAI task screens":"OpenAI Live mic · selected task screens"):ollama?"Local Ollama · task screens and commands":local?"On-device controls · no cloud AI":groq?"Groq · voice clips and selected task screens":planner.routerKey!=null?"Google audio · Qwen task images via OpenRouter":freefallMode?"Audio to Google · app screen only for tasks":"Microphone + selected app screen streamed to Google").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"Stop",stop);
+ startForeground(51,sessionNotice.build());
  instance=this;running=true;deadline=SystemClock.elapsedRealtime()+9*60*1000;
  if(!overlay()){stopSelf();return START_NOT_STICKY;}
  say("Connecting live AI…");h.postDelayed(()->stopSelf(),9*60*1000);
@@ -154,7 +165,7 @@ public class UniversalLiveService extends Service {
         buttons=new LinearLayout(p);buttons.setGravity(Gravity.CENTER_VERTICAL);header.addView(buttons);
         mute=control("Mute",0xffccddff,()->changeMute(!muted));buttons.addView(mute);
         buttons.addView(control("Type",0xffccddff,()->edit(true)));
-        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.lastSnapshot+"\n"+actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(openai?"\n"+(phoneSpeech?"Android speech":"GPT-Live")+" · "+planner.cloud.stats():"")+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
+        buttons.addView(control("Stats",0xffccddff,()->showResult(actions.lastSnapshot+"\n"+actions.stats.summary()+"\nPlanner requests: "+planner.remoteRequests+" · HTTP 429: "+planner.rateLimits+(openai?"\n"+voiceStatus+" · "+planner.cloud.stats():"")+(local&&!ollama?"\n"+NativeAgent.status(this):"")+(ollama?"\nLast Ollama error: "+(planner.localError.isEmpty()?"none":planner.localError):"")+(groq?"\nVoice requests: "+voice.requests+" · HTTP 429: "+voice.limits:""))));
         buttons.addView(control("Stop",0xffffa7a7,this::stopTask));
         Button end=control("×",0xffffffff,()->{session.interrupt("Ending");stopSelf();});
         end.setContentDescription("End session");end.setTextSize(23);buttons.addView(end);
